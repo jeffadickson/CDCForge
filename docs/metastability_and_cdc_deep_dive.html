@@ -221,12 +221,12 @@
     <!-- ===================================================================== -->
     <section id="tab-mtbf" class="hidden space-y-6">
 
-      <!-- Why FFs Must Be Close -->
+      <!-- Why FFs Must Be Close + Complete Variable Glossary -->
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
         <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
           <h2 class="text-base font-bold">Why Synchronizer Flip-Flops Must Be Placed Right Next to Each Other</h2>
           <span class="text-xs font-mono px-2.5 py-1 rounded bg-[var(--content)] border border-[var(--border)] text-[var(--primary)]">
-            MTBF = exp( t_res / τ ) / ( W · f_clk · f_data )
+            MTBF_sys = exp( t_res / τ ) / ( H · W · f_clk · f_data )
           </span>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
@@ -250,6 +250,168 @@
             <p class="text-xs text-[var(--muted-foreground)]">
               <strong>Xilinx</strong> auto-packs <span class="font-mono">ASYNC_REG</span> FFs into one SLICE. <strong>Gowin, Lattice, Actel, RTG4 &amp; RTAX</strong> lack <span class="font-mono">ASYNC_REG</span> — so CDCForge applies a tight <span class="font-mono">set_max_delay 1.5 ns</span> on <span class="font-mono">sync_pipe[0]→[1]</span> to force adjacent placement!
             </p>
+          </div>
+        </div>
+
+        <!-- Complete Variable Glossary -->
+        <div class="pt-2 border-t border-[var(--border)] space-y-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--muted-foreground)]">Every Variable in the MTBF Equation Explained</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                  <th class="py-1.5 pr-3">Symbol</th>
+                  <th class="py-1.5 px-2">Vendor Aliases</th>
+                  <th class="py-1.5 px-2">Units</th>
+                  <th class="py-1.5 pl-2">Physical Meaning &amp; Role</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--border)]">
+                <tr>
+                  <td class="py-1.5 pr-3 font-mono font-bold text-[var(--primary)]">t_res</td>
+                  <td class="py-1.5 px-2 font-mono text-[var(--muted-foreground)]">S, t_met, T_met</td>
+                  <td class="py-1.5 px-2 font-mono">ns (s)</td>
+                  <td class="py-1.5 pl-2"><strong>Metastability Resolution (Settling) Time</strong>: total slack available across all <span class="font-mono">(N−1)</span> inter-stage hops for a metastable FF to decay before the final capture edge: <span class="font-mono">t_res = (N−1)·(T_clk − t_co − t_route − t_su)</span>.</td>
+                </tr>
+                <tr>
+                  <td class="py-1.5 pr-3 font-mono font-bold text-[var(--primary)]">τ (tau)</td>
+                  <td class="py-1.5 px-2 font-mono text-[var(--muted-foreground)]">1/C₂ (Actel), 1/K₂ (Xilinx)</td>
+                  <td class="py-1.5 px-2 font-mono">ps (s)</td>
+                  <td class="py-1.5 pl-2"><strong>Resolution Time Constant</strong> (<span class="font-mono">C_node / g_m</span>): intrinsic silicon speed of the flip-flop's positive-feedback latch. Smaller <span class="font-mono">τ</span> = exponentially faster escape from metastability.</td>
+                </tr>
+                <tr>
+                  <td class="py-1.5 pr-3 font-mono font-bold text-[var(--primary)]">W</td>
+                  <td class="py-1.5 px-2 font-mono text-[var(--muted-foreground)]">T₀, T_W, C₁ (Actel), K₁ (Xilinx)</td>
+                  <td class="py-1.5 px-2 font-mono">ps (s)</td>
+                  <td class="py-1.5 pl-2"><strong>Effective Metastability Aperture Window</strong>: extrapolated silicon constant tied to the FF's setup/hold window. <span class="font-mono">W · f_clk</span> is the probability that a random async edge hits the danger zone on a given clock cycle.</td>
+                </tr>
+                <tr>
+                  <td class="py-1.5 pr-3 font-mono font-bold text-[var(--primary)]">H</td>
+                  <td class="py-1.5 px-2 font-mono text-[var(--muted-foreground)]">N_cdc, # chains</td>
+                  <td class="py-1.5 px-2 font-mono">count</td>
+                  <td class="py-1.5 pl-2"><strong>Number of Parallel Synchronizer Chains</strong> in the chip. Independent failure rates (<span class="font-mono">1/MTBF</span>) add: <span class="font-mono">1/MTBF_sys = Σ(1/MTBF_i)</span>, so <span class="font-mono">H</span> identical chains divide system MTBF by <span class="font-mono">H</span>.</td>
+                </tr>
+                <tr>
+                  <td class="py-1.5 pr-3 font-mono font-bold text-[var(--primary)]">f_clk, T_clk</td>
+                  <td class="py-1.5 px-2 font-mono text-[var(--muted-foreground)]">F_c, 1/F_c</td>
+                  <td class="py-1.5 px-2 font-mono">Hz, ns</td>
+                  <td class="py-1.5 pl-2"><strong>Destination Sampling Clock Frequency &amp; Period</strong> (<span class="font-mono">T_clk = 1/f_clk</span>). Higher <span class="font-mono">f_clk</span> hurts MTBF twice: more sampling attempts per second <em>and</em> less settling time <span class="font-mono">T_clk</span> per stage.</td>
+                </tr>
+                <tr>
+                  <td class="py-1.5 pr-3 font-mono font-bold text-[var(--primary)]">f_data</td>
+                  <td class="py-1.5 px-2 font-mono text-[var(--muted-foreground)]">F_d, toggle rate</td>
+                  <td class="py-1.5 px-2 font-mono">Hz</td>
+                  <td class="py-1.5 pl-2"><strong>Asynchronous Data Transition Rate</strong>: average edges/second arriving at FF1's D input. A signal that toggles rarely has proportionally higher MTBF.</td>
+                </tr>
+                <tr>
+                  <td class="py-1.5 pr-3 font-mono font-bold text-[var(--primary)]">N</td>
+                  <td class="py-1.5 px-2 font-mono text-[var(--muted-foreground)]">STAGES</td>
+                  <td class="py-1.5 px-2 font-mono">integer</td>
+                  <td class="py-1.5 pl-2"><strong>Number of Flip-Flops in the Synchronizer Chain</strong> (<span class="font-mono">N ≥ 2</span>). Standard designs use <span class="font-mono">N=2</span> (1 resolution hop); high-speed or space-flight RTG4 designs use <span class="font-mono">N=3</span> (2 resolution hops, squaring the exponential factor).</td>
+                </tr>
+                <tr>
+                  <td class="py-1.5 pr-3 font-mono font-bold text-[var(--warning)]">t_route</td>
+                  <td class="py-1.5 px-2 font-mono text-[var(--muted-foreground)]">t_net, t_wire</td>
+                  <td class="py-1.5 px-2 font-mono">ns</td>
+                  <td class="py-1.5 pl-2"><strong>Inter-Stage Routing Delay</strong> between <span class="font-mono">FF[i].Q</span> and <span class="font-mono">FF[i+1].D</span>. Subtracted directly from <span class="font-mono">t_res</span> — the #1 variable you control via co-location &amp; <span class="font-mono">set_max_delay</span>.</td>
+                </tr>
+                <tr>
+                  <td class="py-1.5 pr-3 font-mono font-bold text-[var(--muted-foreground)]">t_co, t_su</td>
+                  <td class="py-1.5 px-2 font-mono text-[var(--muted-foreground)]">t_clk2q, t_setup</td>
+                  <td class="py-1.5 px-2 font-mono">ns</td>
+                  <td class="py-1.5 pl-2"><strong>Flip-Flop Clock-to-Q &amp; Setup Overhead</strong>: fixed silicon delay inside the launching &amp; capturing flip-flops (includes the built-in silicon TMR voter + optional SET filter delay on RTG4 SLEs).</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step-by-Step Worked Example for Microsemi RTG4 -->
+      <div class="bg-[var(--card)] border border-[var(--warning)] rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="px-2 py-0.5 rounded text-xs font-bold bg-[var(--warning)] text-[#0f172a] mr-2">WORKED EXAMPLE</span>
+            <h3 class="text-base font-bold inline">Step-by-Step MTBF Calculation for a Microsemi RTG4 Space-Flight FPGA</h3>
+          </div>
+          <span class="text-xs font-mono text-[var(--muted-foreground)]">f_clk = 150 MHz (T_clk = 6.667 ns) · f_data = 15 MHz · H = 100 CDC chains</span>
+        </div>
+
+        <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5 text-xs space-y-1.5">
+          <div class="font-bold text-[var(--foreground)]">Step 1 — Common RTG4 Silicon &amp; System Parameters (Worst-Case PVT + TID Corner):</div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1 font-mono text-[var(--muted-foreground)]">
+            <div>• <span class="text-[var(--foreground)]">τ = 95 ps = 0.095 ns</span> (65nm TMR SLE time constant)</div>
+            <div>• <span class="text-[var(--foreground)]">W = 45 ps = 4.5 × 10⁻¹¹ s</span> (aperture window)</div>
+            <div>• <span class="text-[var(--foreground)]">t_co + t_su = 1.05 ns</span> (SLE + TMR voter + SET filter)</div>
+            <div>• <span class="text-[var(--foreground)]">H = 100</span> parallel CDC synchronizers in the FPGA</div>
+          </div>
+          <div class="pt-1.5 font-mono text-[var(--primary)]">
+            Denominator = H · W · f_clk · f_data = 100 × (4.5×10⁻¹¹ s) × (1.5×10⁸ Hz) × (1.5×10⁷ Hz) = <strong>1.0125 × 10⁷ s⁻¹</strong>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <!-- Case A -->
+          <div class="bg-[var(--content)] border border-[var(--error)] rounded-lg p-3.5 flex flex-col justify-between space-y-2.5">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-[var(--error)]">Case A: Unconstrained 2-FF</span>
+                <span class="font-mono px-1.5 py-0.5 rounded bg-[var(--card)] text-[var(--error)]">FAIL</span>
+              </div>
+              <p class="text-[var(--muted-foreground)]">No <span class="font-mono">set_max_delay</span>; router places FF1 &amp; FF2 far apart (<span class="font-mono">t_route = 3.20 ns</span>).</p>
+              <div class="font-mono space-y-1 bg-[var(--card)] p-2 rounded border border-[var(--border)]">
+                <div>t_res = 1·(6.667 − 1.05 − 3.20)</div>
+                <div>      = <strong>2.417 ns</strong></div>
+                <div>t_res/τ = 2.417 / 0.095 = <strong>25.44</strong></div>
+                <div>exp(25.44) = 1.12 × 10¹¹</div>
+                <div class="text-[var(--error)] font-bold">MTBF = 11,042 s ≈ 3.1 hours!</div>
+              </div>
+            </div>
+            <button onclick="loadPreset(150, 15, 3.20, 2, 100)" class="w-full py-1.5 px-2.5 rounded bg-[var(--card)] hover:bg-[var(--border)] border border-[var(--border)] font-medium cursor-pointer transition">
+              Load Case A into Plot ↓
+            </button>
+          </div>
+
+          <!-- Case B -->
+          <div class="bg-[var(--content)] border border-[var(--success)] rounded-lg p-3.5 flex flex-col justify-between space-y-2.5">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-[var(--success)]">Case B: Tight 2-FF (SDC)</span>
+                <span class="font-mono px-1.5 py-0.5 rounded bg-[var(--card)] text-[var(--success)]">SAFE</span>
+              </div>
+              <p class="text-[var(--muted-foreground)]">With <span class="font-mono">set_max_delay 1.5 ns</span>; adjacent SLEs achieve <span class="font-mono">t_route = 0.80 ns</span>.</p>
+              <div class="font-mono space-y-1 bg-[var(--card)] p-2 rounded border border-[var(--border)]">
+                <div>t_res = 1·(6.667 − 1.05 − 0.80)</div>
+                <div>      = <strong>4.817 ns</strong></div>
+                <div>t_res/τ = 4.817 / 0.095 = <strong>50.70</strong></div>
+                <div>exp(50.70) = 1.05 × 10²²</div>
+                <div class="text-[var(--success)] font-bold">MTBF ≈ 32.7 million years!</div>
+              </div>
+            </div>
+            <button onclick="loadPreset(150, 15, 0.80, 2, 100)" class="w-full py-1.5 px-2.5 rounded bg-[var(--card)] hover:bg-[var(--border)] border border-[var(--border)] font-medium cursor-pointer transition">
+              Load Case B into Plot ↓
+            </button>
+          </div>
+
+          <!-- Case C -->
+          <div class="bg-[var(--content)] border border-[var(--primary)] rounded-lg p-3.5 flex flex-col justify-between space-y-2.5">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-[var(--primary)]">Case C: Space 3-FF (RTG4)</span>
+                <span class="font-mono px-1.5 py-0.5 rounded bg-[var(--card)] text-[var(--primary)]">FLIGHT</span>
+              </div>
+              <p class="text-[var(--muted-foreground)]">CDCForge <span class="font-mono">STAGES=3</span> + <span class="font-mono">set_max_delay 1.5 ns</span> (<span class="font-mono">t_route = 0.80 ns</span>).</p>
+              <div class="font-mono space-y-1 bg-[var(--card)] p-2 rounded border border-[var(--border)]">
+                <div>t_res = 2·(6.667 − 1.05 − 0.80)</div>
+                <div>      = <strong>9.633 ns</strong></div>
+                <div>t_res/τ = 9.633 / 0.095 = <strong>101.40</strong></div>
+                <div>exp(101.40) = 1.09 × 10⁴⁴</div>
+                <div class="text-[var(--primary)] font-bold">MTBF ≈ 3.4 × 10²⁹ years!</div>
+              </div>
+            </div>
+            <button onclick="loadPreset(150, 15, 0.80, 3, 100)" class="w-full py-1.5 px-2.5 rounded bg-[var(--card)] hover:bg-[var(--border)] border border-[var(--border)] font-medium cursor-pointer transition">
+              Load Case C into Plot ↓
+            </button>
           </div>
         </div>
       </div>
@@ -977,6 +1139,17 @@
       `;
       catBody.appendChild(tr);
     });
+
+    // Preset loader for worked Microsemi RTG4 examples
+    window.loadPreset = function(fclk, fdata, troute, stages, chains) {
+      document.getElementById('fclk').value = fclk;
+      document.getElementById('fdata').value = fdata;
+      document.getElementById('troute').value = troute;
+      document.getElementById('stages').value = String(stages);
+      document.getElementById('chains').value = String(chains);
+      drawMtbfChart();
+      document.getElementById('mtbfCanvas').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
 
     // Initial render
     drawMtbfChart();
