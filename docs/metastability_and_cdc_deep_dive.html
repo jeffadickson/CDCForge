@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CDCForge — Metastability Physics, FPGA MTBF & Architecture Deep Dive</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #0f172a;
+      --content: #1e293b;
+      --card: #162032;
+      --border: #334155;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --code-foreground: #e2e8f0;
+      --primary: #38bdf8;
+      --primary-foreground: #0f172a;
+      --accent: #a78bfa;
+      --success: #34d399;
+      --warning: #fbbf24;
+      --error: #f87171;
+      --chart-1: #38bdf8;
+      --chart-2: #34d399;
+      --chart-3: #a78bfa;
+      --chart-4: #fb7185;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --background: #f8fafc;
+        --content: #f1f5f9;
+        --card: #ffffff;
+        --border: #cbd5e1;
+        --foreground: #0f172a;
+        --muted-foreground: #475569;
+        --code-foreground: #1e293b;
+        --primary: #0284c7;
+        --primary-foreground: #ffffff;
+        --accent: #7c3aed;
+        --success: #059669;
+        --warning: #d97706;
+        --error: #dc2626;
+        --chart-1: #0284c7;
+        --chart-2: #059669;
+        --chart-3: #7c3aed;
+        --chart-4: #e11d48;
+      }
+    }
+
+    .tab-btn[aria-selected="true"] {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .svg-schematic text {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+    }
+    .svg-schematic .lbl-title {
+      font-family: system-ui, -apple-system, sans-serif;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .code-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- Header -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div class="space-y-1">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">CDCForge v1.0</span>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-medium border border-[var(--border)] text-[var(--muted-foreground)]">VeloFormal Proved</span>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-medium border border-[var(--border)] text-[var(--muted-foreground)]">Xilinx · Gowin · Lattice · Actel · RTG4 · RTAX</span>
+        </div>
+        <h1 class="text-xl md:text-2xl font-bold tracking-tight">Metastability Physics, FPGA MTBF &amp; CDCForge Architecture</h1>
+        <p class="text-sm text-[var(--muted-foreground)]">
+          An engineering deep dive into why asynchronous crossings fail, why inter-stage routing delay exponentially destroys MTBF (especially on Microsemi RTG4 &amp; RTAX), and how every CDCForge primitive solves CDC safely.
+        </p>
+      </div>
+      <div class="grid grid-cols-3 gap-2 text-center shrink-0">
+        <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg px-3 py-2">
+          <div class="text-lg font-bold font-mono text-[var(--primary)]">8</div>
+          <div class="text-xs text-[var(--muted-foreground)]">Primitives</div>
+        </div>
+        <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg px-3 py-2">
+          <div class="text-lg font-bold font-mono text-[var(--success)]">6</div>
+          <div class="text-xs text-[var(--muted-foreground)]">FPGA Families</div>
+        </div>
+        <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg px-3 py-2">
+          <div class="text-lg font-bold font-mono text-[var(--accent)]">100%</div>
+          <div class="text-xs text-[var(--muted-foreground)]">PDR + SLEC</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav role="tablist" class="flex gap-2 overflow-x-auto whitespace-nowrap pb-1 border-b border-[var(--border)]">
+      <button role="tab" aria-selected="true" data-tab="physics" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] transition cursor-pointer">
+        1. Metastability Physics
+      </button>
+      <button role="tab" aria-selected="false" data-tab="mtbf" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] transition cursor-pointer">
+        2. MTBF vs. Stage Delay (RTG4 Spotlight)
+      </button>
+      <button role="tab" aria-selected="false" data-tab="solutions" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] transition cursor-pointer">
+        3. Schematics &amp; Solutions (8 Primitives + Tang 20K)
+      </button>
+      <button role="tab" aria-selected="false" data-tab="catalog" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] transition cursor-pointer">
+        4. Source File Catalog &amp; Usage
+      </button>
+    </nav>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: METASTABILITY PHYSICS                                          -->
+    <!-- ===================================================================== -->
+    <section id="tab-physics" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Hilltop / Potential Well SVG -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-3">
+          <h2 class="text-base font-bold">Physical Mechanism: The Bistable Saddle Point</h2>
+          <p class="text-sm text-[var(--muted-foreground)]">
+            Inside every CMOS D flip-flop is a pair of cross-coupled inverters forming a positive-feedback master latch. Normally, the latch sits firmly in one of two low-energy valleys (<span class="font-mono text-[var(--foreground)]">0V = logic 0</span> or <span class="font-mono text-[var(--foreground)]">VDD = logic 1</span>). When an asynchronous input transitions inside the narrow <strong>metastability aperture window</strong> <span class="font-mono">W</span> (lying inside <span class="font-mono">[−t<sub>su</sub>, +t<sub>h</sub>]</span> around the clock edge), the latch captures an intermediate voltage near <span class="font-mono">V<sub>M</sub> ≈ VDD/2</span> — balancing a ball precisely on top of a hill.
+          </p>
+          <div class="w-full overflow-x-auto">
+            <svg viewBox="0 0 520 220" class="w-full min-w-[420px] svg-schematic">
+              <!-- Potential energy curve -->
+              <path d="M 30 40 C 70 190, 140 195, 190 130 C 225 85, 245 70, 260 70 C 275 70, 295 85, 330 130 C 380 195, 450 190, 490 40"
+                    fill="none" stroke="var(--primary)" stroke-width="3" />
+              <!-- Ground / valleys -->
+              <circle cx="118" cy="173" r="10" fill="var(--success)" />
+              <text x="86" y="204" fill="var(--success)" font-weight="700">Logic 0 (0V)</text>
+              <circle cx="402" cy="173" r="10" fill="var(--success)" />
+              <text x="364" y="204" fill="var(--success)" font-weight="700">Logic 1 (VDD)</text>
+              <!-- Metastable ball at saddle point -->
+              <circle cx="260" cy="58" r="11" fill="var(--error)" />
+              <text x="198" y="28" fill="var(--error)" font-weight="700">Metastable (V ≈ VDD/2)</text>
+              <text x="172" y="43" fill="var(--muted-foreground)">Unbounded resolution time t_res</text>
+              <!-- Escape arrows -->
+              <path d="M 244 62 Q 210 70 195 102" fill="none" stroke="var(--warning)" stroke-width="2" stroke-dasharray="4 3" />
+              <path d="M 276 62 Q 310 70 325 102" fill="none" stroke="var(--warning)" stroke-width="2" stroke-dasharray="4 3" />
+              <text x="112" y="92" fill="var(--warning)">e^(+t/τ) decay</text>
+              <text x="330" y="92" fill="var(--warning)">e^(+t/τ) decay</text>
+            </svg>
+          </div>
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3 text-xs space-y-1">
+            <div class="font-semibold text-[var(--foreground)]">Small-Signal Latch Dynamics:</div>
+            <div class="font-mono text-[var(--primary)]">V(t) − V_M = (V(0) − V_M) · exp(+t / τ),   where τ = C_node / g_m</div>
+            <p class="text-[var(--muted-foreground)]">
+              The time constant <span class="font-mono">τ</span> is set purely by transistor gain-bandwidth (<span class="font-mono">g_m / C</span>) of the FPGA flip-flop. Thermal noise eventually nudges the ball off the peak, but there is <strong>no finite upper bound</strong> on how long it can stay near <span class="font-mono">V_M</span>.
+            </p>
+          </div>
+        </div>
+
+        <!-- Timing Violation & Waveform SVG -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-3">
+          <h2 class="text-base font-bold">What Happens on Silicon When Setup/Hold Is Violated</h2>
+          <p class="text-sm text-[var(--muted-foreground)]">
+            A metastable flip-flop does not necessarily oscillate rail-to-rail; in modern CMOS it most often exhibits a <strong>delayed, sluggish transition</strong> or lingers at <span class="font-mono">VDD/2</span>, causing downstream gates with slightly different switching thresholds to interpret the <em>same</em> wire as both <span class="font-mono">0</span> and <span class="font-mono">1</span> simultaneously.
+          </p>
+          <div class="w-full overflow-x-auto">
+            <svg viewBox="0 0 520 220" class="w-full min-w-[420px] svg-schematic">
+              <!-- Aperture highlight -->
+              <rect x="155" y="15" width="44" height="190" fill="var(--error)" fill-opacity="0.14" stroke="var(--error)" stroke-dasharray="3 3" />
+              <text x="148" y="13" fill="var(--error)" font-weight="700">t_su / t_h</text>
+
+              <!-- CLK -->
+              <text x="8" y="48" fill="var(--foreground)" font-weight="700">dst_clk</text>
+              <path d="M 75 55 L 177 55 L 177 28 L 285 28 L 285 55 L 395 55 L 395 28 L 500 28" fill="none" stroke="var(--primary)" stroke-width="2.5" />
+
+              <!-- Async D -->
+              <text x="8" y="102" fill="var(--foreground)" font-weight="700">async_d</text>
+              <path d="M 75 110 L 170 110 L 182 82 L 500 82" fill="none" stroke="var(--warning)" stroke-width="2.5" />
+              <text x="208" y="98" fill="var(--warning)">Edge hits inside aperture W!</text>
+
+              <!-- Q1 (metastable) -->
+              <text x="8" y="156" fill="var(--foreground)" font-weight="700">FF1.Q</text>
+              <path d="M 75 166 L 188 166 L 198 150 L 312 150 L 330 136 L 500 136" fill="none" stroke="var(--error)" stroke-width="2.5" />
+              <path d="M 312 150 L 330 166 L 500 166" fill="none" stroke="var(--error)" stroke-width="1.8" stroke-dasharray="4 3" />
+              <text x="204" y="143" fill="var(--error)" font-weight="700">Metastable plateau</text>
+
+              <!-- Q2 (resolved) -->
+              <text x="8" y="204" fill="var(--foreground)" font-weight="700">FF2.Q</text>
+              <path d="M 75 210 L 395 210 L 403 186 L 500 186" fill="none" stroke="var(--success)" stroke-width="2.5" />
+              <text x="410" y="206" fill="var(--success)">Clean logic 1</text>
+
+              <!-- t_res bracket -->
+              <line x1="188" y1="178" x2="392" y2="178" stroke="var(--foreground)" stroke-width="1.5" />
+              <text x="225" y="193" fill="var(--foreground)">Available t_res = T_clk − t_co − t_route − t_su</text>
+            </svg>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-2.5">
+              <div class="font-bold text-[var(--error)]">1. Split-Vote Fanout</div>
+              <p class="text-[var(--muted-foreground)] mt-0.5">If an unsynchronized FF fans out to two LUTs/FSMs, one sees <span class="font-mono">0</span> and the other sees <span class="font-mono">1</span> → illegal state / deadlock.</p>
+            </div>
+            <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-2.5">
+              <div class="font-bold text-[var(--error)]">2. Multi-Bit Skew (Data Tearing)</div>
+              <p class="text-[var(--muted-foreground)] mt-0.5">Even with 2-FF syncs on a binary bus, different bits resolve in different cycles → <span class="font-mono">0111→1000</span> becomes bogus <span class="font-mono">1111</span>.</p>
+            </div>
+            <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-2.5">
+              <div class="font-bold text-[var(--warning)]">3. Setup Violation on Downstream</div>
+              <p class="text-[var(--muted-foreground)] mt-0.5">Delayed resolution pushes FF1's output past FF2's setup edge, propagating metastability into the second stage.</p>
+            </div>
+            <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-2.5">
+              <div class="font-bold text-[var(--warning)]">4. Space-Flight Soft-TMR Voter Split</div>
+              <p class="text-[var(--muted-foreground)] mt-0.5">On RTAX, adding soft-TMR to stage 0 lets 3 redundant FFs resolve differently and corrupt the majority voter. Use <span class="font-mono">syn_radhardlevel="none"</span>!</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: MTBF EQUATION & INTERACTIVE CALCULATOR (RTG4 SPOTLIGHT)        -->
+    <!-- ===================================================================== -->
+    <section id="tab-mtbf" class="hidden space-y-6">
+
+      <!-- Why FFs Must Be Close -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+          <h2 class="text-base font-bold">Why Synchronizer Flip-Flops Must Be Placed Right Next to Each Other</h2>
+          <span class="text-xs font-mono px-2.5 py-1 rounded bg-[var(--content)] border border-[var(--border)] text-[var(--primary)]">
+            MTBF = exp( t_res / τ ) / ( W · f_clk · f_data )
+          </span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5 space-y-1.5">
+            <div class="font-bold text-[var(--foreground)]">1. Resolution Slack Budget</div>
+            <div class="font-mono text-xs text-[var(--primary)]">t_res = (N−1) · (T_clk − t_co − t_route − t_su)</div>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              Between FF1 and FF2, the destination clock gives you one period <span class="font-mono">T_clk</span>. Every picosecond spent on interconnect wire delay <span class="font-mono">t_route</span> is stolen <strong>1-for-1</strong> from the metastability settling time <span class="font-mono">t_res</span>.
+            </p>
+          </div>
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5 space-y-1.5">
+            <div class="font-bold text-[var(--foreground)]">2. Exponential Penalty</div>
+            <div class="font-mono text-xs text-[var(--error)]">ΔMTBF = exp( −Δt_route / τ )</div>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              Because <span class="font-mono">t_res</span> sits inside the exponent divided by <span class="font-mono">τ ≈ 41–131 ps</span>, letting the router wander across the die (+2 ns wire delay) slashes MTBF by <strong>10<sup>9</sup>× on RTG4</strong> and <strong>10<sup>21</sup>× on UltraScale+</strong>!
+            </p>
+          </div>
+          <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5 space-y-1.5">
+            <div class="font-bold text-[var(--foreground)]">3. How Each FPGA Enforces It</div>
+            <div class="font-mono text-xs text-[var(--success)]">ASYNC_REG vs. set_max_delay 1.5ns</div>
+            <p class="text-xs text-[var(--muted-foreground)]">
+              <strong>Xilinx</strong> auto-packs <span class="font-mono">ASYNC_REG</span> FFs into one SLICE. <strong>Gowin, Lattice, Actel, RTG4 &amp; RTAX</strong> lack <span class="font-mono">ASYNC_REG</span> — so CDCForge applies a tight <span class="font-mono">set_max_delay 1.5 ns</span> on <span class="font-mono">sync_pipe[0]→[1]</span> to force adjacent placement!
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Calculator + Plot -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Controls -->
+        <div class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-4">
+          <h3 class="text-sm font-bold uppercase tracking-wider text-[var(--muted-foreground)]">MTBF Simulation Parameters</h3>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <label for="fclk" class="font-medium">Destination Clock (f<sub>clk</sub>)</label>
+              <span id="fclk-val" class="font-mono font-bold text-[var(--primary)]">100 MHz (10.0 ns)</span>
+            </div>
+            <input id="fclk" type="range" min="20" max="300" step="5" value="100" class="w-full accent-[var(--primary)]" />
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <label for="fdata" class="font-medium">Async Data Toggle Rate (f<sub>data</sub>)</label>
+              <span id="fdata-val" class="font-mono font-bold text-[var(--primary)]">12.5 MHz</span>
+            </div>
+            <input id="fdata" type="range" min="0.5" max="100" step="0.5" value="12.5" class="w-full accent-[var(--primary)]" />
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <label for="troute" class="font-medium">Inter-Stage Route Delay (t<sub>route</sub>)</label>
+              <span id="troute-val" class="font-mono font-bold text-[var(--warning)]">0.60 ns</span>
+            </div>
+            <input id="troute" type="range" min="0.1" max="4.5" step="0.05" value="0.6" class="w-full accent-[var(--warning)]" />
+            <div class="flex justify-between text-xs text-[var(--muted-foreground)]">
+              <span>0.1 ns (same slice)</span>
+              <span>4.5 ns (far die)</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <div class="space-y-1">
+              <label for="stages" class="text-xs font-medium block">Sync Stages (N)</label>
+              <select id="stages" class="w-full text-xs bg-[var(--content)] border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-[var(--foreground)]">
+                <option value="2" selected>2-FF (Standard)</option>
+                <option value="3">3-FF (RTG4 / Space)</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label for="chains" class="text-xs font-medium block">Parallel CDCs (H)</label>
+              <select id="chains" class="w-full text-xs bg-[var(--content)] border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-[var(--foreground)]">
+                <option value="1" selected>1 synchronizer</option>
+                <option value="16">16 synchronizers</option>
+                <option value="100">100 synchronizers</option>
+                <option value="1000">1,000 (Full SoC)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- RTG4 Spotlight Box -->
+          <div class="bg-[var(--content)] border-l-4 border-[var(--warning)] rounded-r-lg p-3 space-y-1.5 text-xs">
+            <div class="font-bold text-[var(--warning)]">Microsemi RTG4 Space-Flight Spotlight</div>
+            <p class="text-[var(--muted-foreground)]">
+              RTG4 (65nm rad-tolerant Flash) embeds a <strong>silicon TMR voter + optional SET filter</strong> inside every SLE flip-flop. That adds ~0.9–1.2 ns of intrinsic <span class="font-mono">t_co + t_su</span> overhead and increases effective <span class="font-mono">τ ≈ 95 ps</span> at worst-case PVT + TID radiation corners.
+            </p>
+            <p class="text-[var(--muted-foreground)]">
+              Slide <strong>t<sub>route</sub></strong> above 2.5 ns at 150 MHz with 2-FF and watch RTG4 drop below a 10-year satellite mission — then switch to <strong>3-FF</strong> or tighten <span class="font-mono">set_max_delay 1.5 ns</span> to restore &gt;10<sup>20</sup> years!
+            </p>
+          </div>
+        </div>
+
+        <!-- Canvas Plot -->
+        <div class="lg:col-span-8 bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col justify-between space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold">log<sub>10</sub>(MTBF in Years) vs. Inter-Stage Routing Delay (t<sub>route</sub>)</h3>
+              <p class="text-xs text-[var(--muted-foreground)]">Higher is exponentially safer. Dashed vertical cursor = your selected inter-stage route delay.</p>
+            </div>
+            <div id="chart-legend" class="flex flex-wrap gap-x-3 gap-y-1 text-xs"></div>
+          </div>
+          <div class="w-full overflow-x-auto">
+            <canvas id="mtbfCanvas" width="700" height="320" class="w-full h-[300px] block"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Readout Table -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold">FPGA Family Comparison at Your Selected Operating Point</h3>
+          <span class="text-xs text-[var(--muted-foreground)]">Published silicon data (Actel 5192670, Xilinx Vivado / Elsevier) + conservative process-node models</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                <th class="py-2 pr-3">FPGA Family</th>
+                <th class="py-2 px-2">Process</th>
+                <th class="py-2 px-2 font-mono">τ (ps)</th>
+                <th class="py-2 px-2 font-mono">W (ps)</th>
+                <th class="py-2 px-2 font-mono">t_co+t_su</th>
+                <th class="py-2 px-2 font-mono">t_res (ns)</th>
+                <th class="py-2 px-2 font-mono">System MTBF</th>
+                <th class="py-2 pl-2">Data Provenance</th>
+              </tr>
+            </thead>
+            <tbody id="mtbf-tbody" class="divide-y divide-[var(--border)]"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: SCHEMATICS & SOLUTIONS (ALL 8 PRIMITIVES + TANG 20K)           -->
+    <!-- ===================================================================== -->
+    <section id="tab-solutions" class="hidden space-y-5">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 text-sm text-[var(--muted-foreground)]">
+        Every CDCForge primitive is formally verified with <strong>VeloFormal</strong> (unbounded PDR, non-vacuity, structural CDC/RDC cleanliness, and 6-way vendor SLEC). Choose the right primitive for your crossing topology below:
+      </div>
+
+      <div id="solutions-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-5"></div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: SOURCE FILE CATALOG & FPGA DIRECTIVES                          -->
+    <!-- ===================================================================== -->
+    <section id="tab-catalog" class="hidden space-y-5">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-3">
+        <h2 class="text-base font-bold">Complete CDCForge Repository File Catalog</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                <th class="py-2 pr-3">File Path</th>
+                <th class="py-2 px-2">Category</th>
+                <th class="py-2 px-2">What It Does</th>
+                <th class="py-2 pl-2">When &amp; How to Use</th>
+              </tr>
+            </thead>
+            <tbody id="catalog-tbody" class="divide-y divide-[var(--border)]"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 space-y-3">
+        <h2 class="text-base font-bold">FPGA Co-Location Directives Quick Reference</h2>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                <th class="py-2 pr-3">VENDOR Parameter</th>
+                <th class="py-2 px-2">Native Same-Slice Attr?</th>
+                <th class="py-2 px-2">Embedded RTL Attributes</th>
+                <th class="py-2 pl-2">Constraint File &amp; Inter-Stage Rule</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--border)]">
+              <tr>
+                <td class="py-2 pr-3 font-mono font-bold text-[var(--primary)]">"XILINX"</td>
+                <td class="py-2 px-2 text-[var(--success)] font-semibold">Yes (ASYNC_REG)</td>
+                <td class="py-2 px-2 font-mono">ASYNC_REG="TRUE", SHREG_EXTRACT="NO", DONT_TOUCH="TRUE"</td>
+                <td class="py-2 pl-2 font-mono">constraints/xilinx_vivado.xdc (auto SLICE pack)</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-mono font-bold text-[var(--warning)]">"RTG4"</td>
+                <td class="py-2 px-2 text-[var(--muted-foreground)]">No (SDC + PDC)</td>
+                <td class="py-2 px-2 font-mono">syn_preserve=1, syn_keep=1, syn_srlstyle="registers"</td>
+                <td class="py-2 pl-2 font-mono">constraints/microsemi_rtg4_libero.sdc (set_max_delay 1.5ns, STAGES=3)</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-mono font-bold text-[var(--error)]">"RTAX"</td>
+                <td class="py-2 px-2 text-[var(--muted-foreground)]">No (SDC + PDC)</td>
+                <td class="py-2 px-2 font-mono">syn_preserve=1, syn_keep=1, syn_radhardlevel="none"</td>
+                <td class="py-2 pl-2 font-mono">constraints/microsemi_rtax_designer.sdc (set_max_delay 2.0ns; silicon R-cell TMR)</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-mono font-bold">"ACTEL"</td>
+                <td class="py-2 px-2 text-[var(--muted-foreground)]">No (SDC + PDC)</td>
+                <td class="py-2 px-2 font-mono">syn_preserve=1, syn_keep=1, syn_srlstyle="registers"</td>
+                <td class="py-2 pl-2 font-mono">constraints/actel_microchip_libero.sdc (set_max_delay 1.5ns)</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-mono font-bold">"GOWIN"</td>
+                <td class="py-2 px-2 text-[var(--muted-foreground)]">No (SDC + CST)</td>
+                <td class="py-2 px-2 font-mono">syn_preserve=1, syn_keep=1, syn_ramstyle="distributed_ram"</td>
+                <td class="py-2 pl-2 font-mono">constraints/gowin_eda.sdc (set_max_delay 1.5ns + optional INS_LOC)</td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-3 font-mono font-bold">"LATTICE"</td>
+                <td class="py-2 px-2 text-[var(--muted-foreground)]">No (LDC + UGROUP)</td>
+                <td class="py-2 px-2 font-mono">syn_preserve=1, syn_keep=1, NOMERGE="TRUE"</td>
+                <td class="py-2 pl-2 font-mono">constraints/lattice_radiant.ldc (set_max_delay 1.5ns)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // -----------------------------------------------------------------------
+    // Tab Switching
+    // -----------------------------------------------------------------------
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const sections = {
+      physics: document.getElementById('tab-physics'),
+      mtbf: document.getElementById('tab-mtbf'),
+      solutions: document.getElementById('tab-solutions'),
+      catalog: document.getElementById('tab-catalog'),
+    };
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        tabBtns.forEach(b => b.setAttribute('aria-selected', b === btn ? 'true' : 'false'));
+        Object.entries(sections).forEach(([k, el]) => {
+          el.classList.toggle('hidden', k !== target);
+        });
+        if (target === 'mtbf') {
+          requestAnimationFrame(drawMtbfChart);
+        }
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // FPGA MTBF Model Data
+    // -----------------------------------------------------------------------
+    const FPGAS = [
+      {
+        id: 'ultrascale',
+        name: 'Xilinx UltraScale+',
+        process: '16nm FinFET',
+        tau_ps: 41.4,       // Extracted from Vivado report_synchronizer_mtbf (Abbey 2022)
+        W_ps: 2.16,
+        t_ff_ns: 0.35,      // t_co + t_su
+        colorVar: '--chart-1',
+        source: 'Published (Vivado report_synchronizer_mtbf)',
+        highlight: false,
+      },
+      {
+        id: 'lattice',
+        name: 'Lattice CrossLink-NX',
+        process: '28nm FD-SOI',
+        tau_ps: 55.0,
+        W_ps: 10.0,
+        t_ff_ns: 0.45,
+        colorVar: '--chart-2',
+        source: 'Typical 28nm FD-SOI model',
+        highlight: false,
+      },
+      {
+        id: 'xilinx7',
+        name: 'Xilinx 7-Series (Artix/Kintex)',
+        process: '28nm HKMG',
+        tau_ps: 79.0,       // Published Elsevier Zynq-7020 worst-case falling edge
+        W_ps: 15.0,
+        t_ff_ns: 0.55,
+        colorVar: '--chart-3',
+        source: 'Published (Elsevier Zynq-7020 silicon)',
+        highlight: false,
+      },
+      {
+        id: 'gowin',
+        name: 'Gowin GW2A (Tang 20K)',
+        process: '55nm SRAM',
+        tau_ps: 85.0,
+        W_ps: 30.0,
+        t_ff_ns: 0.65,
+        colorVar: '--chart-4',
+        source: 'Typical 55nm SRAM model',
+        highlight: false,
+      },
+      {
+        id: 'rtg4',
+        name: 'Microsemi RTG4 (TMR SLE)',
+        process: '65nm Rad-Tol Flash',
+        tau_ps: 95.0,       // Conservative 65nm silicon-TMR SLE + radiation corner
+        W_ps: 45.0,
+        t_ff_ns: 1.05,      // Includes internal TMR voter + SET filter overhead
+        colorVar: '--warning',
+        source: '65nm Rad-Tol TMR SLE worst-case model',
+        highlight: true,
+      },
+      {
+        id: 'rtax',
+        name: 'Microsemi RTAX-S/SL',
+        process: '150nm Rad-Hard Antifuse',
+        tau_ps: 131.3,      // Exact published Actel 5192670-3: C2 = 7.618e9 s^-1
+        W_ps: 100.5,        // Exact published Actel 5192670-3: C1 = 1.005e-10 s
+        t_ff_ns: 1.35,
+        colorVar: '--error',
+        source: 'Published (Actel 5192670-3: C1=1.005e-10, C2=7.618e9)',
+        highlight: true,
+      },
+    ];
+
+    const SEC_PER_YEAR = 365.25 * 24 * 3600;
+
+    function calcLog10MtbfYears(fpga, fclkMHz, fdataMHz, trouteNs, stages, chains) {
+      const Tclk_ns = 1000.0 / fclkMHz;
+      const slackPerStage_ns = Math.max(0, Tclk_ns - fpga.t_ff_ns - trouteNs);
+      const tres_ns = (stages - 1) * slackPerStage_ns;
+      const tau_ns = fpga.tau_ps / 1000.0;
+      const W_s = fpga.W_ps * 1e-12;
+      const fc_hz = fclkMHz * 1e6;
+      const fd_hz = fdataMHz * 1e6;
+      // log10(MTBF_sec) = (tres / tau) * log10(e) - log10(W * fc * fd * chains)
+      const log10_sec = (tres_ns / tau_ns) * Math.LOG10E - Math.log10(W_s * fc_hz * fd_hz * chains);
+      return {
+        tres_ns,
+        log10_years: log10_sec - Math.log10(SEC_PER_YEAR),
+      };
+    }
+
+    function formatMtbf(log10Years) {
+      if (log10Years < -8) {
+        const ms = Math.pow(10, log10Years) * SEC_PER_YEAR * 1000;
+        return ms < 0.01 ? '< 0.01 ms (FAIL)' : `${ms.toFixed(2)} ms (FAIL)`;
+      }
+      if (log10Years < -4.5) {
+        const sec = Math.pow(10, log10Years) * SEC_PER_YEAR;
+        return `${sec.toFixed(2)} sec (FAIL)`;
+      }
+      if (log10Years < 0) {
+        const days = Math.pow(10, log10Years) * 365.25;
+        return `${days.toFixed(1)} days (RISKY)`;
+      }
+      if (log10Years < 6) {
+        const yrs = Math.pow(10, log10Years);
+        return `${yrs.toLocaleString(undefined, { maximumFractionDigits: 1 })} yrs`;
+      }
+      const exp = Math.floor(log10Years);
+      const mant = Math.pow(10, log10Years - exp);
+      return `${mant.toFixed(1)} × 10^${exp} yrs`;
+    }
+
+    function getCssColor(varName) {
+      return getComputedStyle(document.documentElement).getPropertyValue(varName).trim() || '#3b82f6';
+    }
+
+    function drawMtbfChart() {
+      const fclk = parseFloat(document.getElementById('fclk').value);
+      const fdata = parseFloat(document.getElementById('fdata').value);
+      const troute = parseFloat(document.getElementById('troute').value);
+      const stages = parseInt(document.getElementById('stages').value, 10);
+      const chains = parseInt(document.getElementById('chains').value, 10);
+
+      document.getElementById('fclk-val').textContent = `${fclk} MHz (${(1000/fclk).toFixed(2)} ns)`;
+      document.getElementById('fdata-val').textContent = `${fdata.toFixed(1)} MHz`;
+      document.getElementById('troute-val').textContent = `${troute.toFixed(2)} ns`;
+
+      // Update Legend & Table
+      const legendEl = document.getElementById('chart-legend');
+      const tbody = document.getElementById('mtbf-tbody');
+      legendEl.innerHTML = '';
+      tbody.innerHTML = '';
+
+      FPGAS.forEach(fpga => {
+        const col = getCssColor(fpga.colorVar);
+        const item = document.createElement('span');
+        item.className = 'inline-flex items-center gap-1.5';
+        item.innerHTML = `<span style="background:${col}" class="w-3 h-1.5 rounded-full inline-block"></span><span>${fpga.name}</span>`;
+        legendEl.appendChild(item);
+
+        const res = calcLog10MtbfYears(fpga, fclk, fdata, troute, stages, chains);
+        const statusCls = res.log10_years < 0 ? 'text-[var(--error)] font-bold'
+                        : res.log10_years < 4 ? 'text-[var(--warning)] font-semibold'
+                        : 'text-[var(--success)] font-semibold';
+        const tr = document.createElement('tr');
+        if (fpga.id === 'rtg4') tr.className = 'bg-[var(--content)]';
+        tr.innerHTML = `
+          <td class="py-2 pr-3 font-medium">
+            <span style="background:${col}" class="w-2.5 h-2.5 rounded-full inline-block mr-1.5 align-middle"></span>${fpga.name}
+          </td>
+          <td class="py-2 px-2 text-[var(--muted-foreground)]">${fpga.process}</td>
+          <td class="py-2 px-2 font-mono">${fpga.tau_ps.toFixed(1)}</td>
+          <td class="py-2 px-2 font-mono">${fpga.W_ps.toFixed(1)}</td>
+          <td class="py-2 px-2 font-mono">${fpga.t_ff_ns.toFixed(2)} ns</td>
+          <td class="py-2 px-2 font-mono">${res.tres_ns.toFixed(2)} ns</td>
+          <td class="py-2 px-2 font-mono ${statusCls}">${formatMtbf(res.log10_years)}</td>
+          <td class="py-2 pl-2 text-[var(--muted-foreground)]">${fpga.source}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      // Draw Canvas
+      const canvas = document.getElementById('mtbfCanvas');
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const W = Math.max(420, rect.width || 700);
+      const H = 300;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const fg = getCssColor('--foreground');
+      const muted = getCssColor('--muted-foreground');
+      const border = getCssColor('--border');
+      const pad = { top: 20, right: 20, bottom: 38, left: 56 };
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
+
+      const xMin = 0, xMax = 4.5;
+      const yMin = -6, yMax = 30;
+      const xToPx = x => pad.left + ((x - xMin) / (xMax - xMin)) * plotW;
+      const yToPx = y => pad.top + ((yMax - Math.max(yMin, Math.min(yMax, y))) / (yMax - yMin)) * plotH;
+
+      ctx.clearRect(0, 0, W, H);
+
+      // Grid lines
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1;
+      ctx.font = '11px ui-monospace, monospace';
+      ctx.fillStyle = muted;
+      ctx.textAlign = 'right';
+      for (let y = yMin; y <= yMax; y += 6) {
+        const py = yToPx(y);
+        ctx.beginPath(); ctx.moveTo(pad.left, py); ctx.lineTo(W - pad.right, py); ctx.stroke();
+        ctx.fillText(`10^${y}`, pad.left - 8, py + 4);
+      }
+      ctx.textAlign = 'center';
+      for (let x = 0; x <= 4.5; x += 0.5) {
+        const px = xToPx(x);
+        ctx.beginPath(); ctx.moveTo(px, pad.top); ctx.lineTo(px, H - pad.bottom); ctx.stroke();
+        ctx.fillText(`${x.toFixed(1)}ns`, px, H - pad.bottom + 16);
+      }
+
+      // Mission Threshold Lines (1 yr = 10^0, Space 10,000 yr = 10^4)
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      const py1 = yToPx(0);
+      ctx.strokeStyle = getCssColor('--error');
+      ctx.beginPath(); ctx.moveTo(pad.left, py1); ctx.lineTo(W - pad.right, py1); ctx.stroke();
+      ctx.fillStyle = getCssColor('--error');
+      ctx.textAlign = 'left';
+      ctx.fillText('1 Year (Unsafe)', pad.left + 6, py1 - 5);
+
+      const py4 = yToPx(4);
+      ctx.strokeStyle = getCssColor('--success');
+      ctx.beginPath(); ctx.moveTo(pad.left, py4); ctx.lineTo(W - pad.right, py4); ctx.stroke();
+      ctx.fillStyle = getCssColor('--success');
+      ctx.fillText('10,000 Years (Space-Grade Floor)', pad.left + 6, py4 - 5);
+      ctx.restore();
+
+      // Plot FPGA curves
+      FPGAS.forEach(fpga => {
+        ctx.strokeStyle = getCssColor(fpga.colorVar);
+        ctx.lineWidth = fpga.id === 'rtg4' ? 3.2 : 2.0;
+        ctx.beginPath();
+        for (let i = 0; i <= 90; i++) {
+          const x = xMin + (i / 90) * (xMax - xMin);
+          const { log10_years } = calcLog10MtbfYears(fpga, fclk, fdata, x, stages, chains);
+          const px = xToPx(x);
+          const py = yToPx(log10_years);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      });
+
+      // Cursor at selected troute
+      const cx = xToPx(troute);
+      ctx.save();
+      ctx.setLineDash([5, 3]);
+      ctx.strokeStyle = fg;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(cx, pad.top); ctx.lineTo(cx, H - pad.bottom); ctx.stroke();
+      ctx.restore();
+
+      // Axis labels
+      ctx.fillStyle = fg;
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Inter-Stage Routing Delay t_route (ns)', pad.left + plotW / 2, H - 5);
+    }
+
+    ['fclk', 'fdata', 'troute', 'stages', 'chains'].forEach(id => {
+      document.getElementById(id).addEventListener('input', drawMtbfChart);
+      document.getElementById(id).addEventListener('change', drawMtbfChart);
+    });
+    window.addEventListener('themechange', drawMtbfChart);
+    window.addEventListener('resize', drawMtbfChart);
+
+    // -----------------------------------------------------------------------
+    // Tab 3: All 8 Primitives + Tang 20K Schematics & Guides
+    // -----------------------------------------------------------------------
+    const SOLUTIONS = [
+      {
+        title: '1. cdcforge_sync_ff.sv — N-Stage Bit/Vector Synchronizer',
+        badge: 'Single-Bit / Gray-Coded',
+        when: 'Level signals, reset release, toggle flags, or Gray-coded pointers. NEVER use on raw multi-bit binary buses.',
+        proof: '2-stage pipeline proof, non-vacuity, 4-gate Trust Audit, 6-way vendor SLEC.',
+        snippet: `cdcforge_sync_ff #(.WIDTH(1), .STAGES(3), .VENDOR("RTG4")) u_sync (\n  .dst_clk(dst_clk), .dst_rst_n(dst_rst_n), .src_in(flag_a), .dst_out(flag_b)\n);`,
+        svg: `<svg viewBox="0 0 460 110" class="w-full svg-schematic">
+          <rect x="6" y="10" width="95" height="90" rx="8" fill="var(--content)" stroke="var(--border)"/>
+          <text x="18" y="30" fill="var(--muted-foreground)">SRC DOMAIN</text>
+          <line x1="101" y1="55" x2="150" y2="55" stroke="var(--warning)" stroke-width="2.5"/>
+          <line x1="126" y1="10" x2="126" y2="100" stroke="var(--error)" stroke-dasharray="4 3"/>
+          <rect x="150" y="30" width="70" height="50" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="167" y="59" fill="var(--foreground)" font-weight="700">FF[0]</text>
+          <line x1="220" y1="55" x2="265" y2="55" stroke="var(--success)" stroke-width="2.5"/>
+          <text x="223" y="45" fill="var(--success)">&lt;1.5ns</text>
+          <rect x="265" y="30" width="70" height="50" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="282" y="59" fill="var(--foreground)" font-weight="700">FF[1]</text>
+          <line x1="335" y1="55" x2="375" y2="55" stroke="var(--primary)" stroke-width="2"/>
+          <rect x="375" y="10" width="79" height="90" rx="8" fill="var(--content)" stroke="var(--border)"/>
+          <text x="387" y="30" fill="var(--muted-foreground)">DST_OUT</text>
+          <text x="387" y="60" fill="var(--success)" font-weight="700">Clean</text>
+        </svg>`
+      },
+      {
+        title: '2. cdcforge_reset_sync.sv — Async-Assert, Sync-Deassert Reset Bridge',
+        badge: 'Reset Domain Crossing (RDC)',
+        when: 'Instantiate one per clock domain to convert an asynchronous push-button or PLL lock reset into a glitch-free synchronous release.',
+        proof: '2-cycle release latency, RDC-safe deassertion, non-vacuity.',
+        snippet: `cdcforge_reset_sync #(.STAGES(2), .VENDOR("GOWIN")) u_rst_b (\n  .dst_clk(clk_b), .async_rst_n(pll_locked), .sync_rst_n(rst_b_n)\n);`,
+        svg: `<svg viewBox="0 0 460 110" class="w-full svg-schematic">
+          <text x="12" y="32" fill="var(--error)" font-weight="700">async_rst_n</text>
+          <path d="M 96 28 L 285 28 L 285 36 M 175 28 L 175 36" fill="none" stroke="var(--error)" stroke-width="2"/>
+          <text x="12" y="65" fill="var(--success)" font-weight="700">1'b1</text>
+          <line x1="55" y1="60" x2="145" y2="60" stroke="var(--success)" stroke-width="2"/>
+          <rect x="145" y="36" width="65" height="48" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="161" y="64" fill="var(--foreground)" font-weight="700">FF[0]</text>
+          <line x1="210" y1="60" x2="255" y2="60" stroke="var(--primary)" stroke-width="2"/>
+          <rect x="255" y="36" width="65" height="48" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="271" y="64" fill="var(--foreground)" font-weight="700">FF[1]</text>
+          <line x1="320" y1="60" x2="445" y2="60" stroke="var(--success)" stroke-width="2.5"/>
+          <text x="342" y="50" fill="var(--success)" font-weight="700">sync_rst_n</text>
+        </svg>`
+      },
+      {
+        title: '3. cdcforge_pulse_sync.sv — Closed-Loop Toggle Pulse Synchronizer',
+        badge: 'Fast ↔ Slow Safe',
+        when: 'Single-cycle strobes/events crossing between arbitrary clock ratios (including fast→slow where a naive 2-FF misses pulses).',
+        proof: 'Busy XOR invariant, zero dropped pulses when !src_busy, structural CDC clean.',
+        snippet: `cdcforge_pulse_sync #(.STAGES(2), .VENDOR("GOWIN")) u_pulse (\n  .src_clk(clk_a), .src_rst_n(rst_a_n), .src_pulse(ev_a), .src_busy(busy_a),\n  .dst_clk(clk_b), .dst_rst_n(rst_b_n), .dst_pulse(ev_b)\n);`,
+        svg: `<svg viewBox="0 0 460 110" class="w-full svg-schematic">
+          <rect x="12" y="20" width="90" height="42" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="24" y="45" fill="var(--foreground)">Toggle FF</text>
+          <line x1="102" y1="41" x2="175" y2="41" stroke="var(--warning)" stroke-width="2"/>
+          <line x1="142" y1="8" x2="142" y2="102" stroke="var(--error)" stroke-dasharray="4 3"/>
+          <rect x="175" y="20" width="95" height="42" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="190" y="45" fill="var(--foreground)">2-FF Sync</text>
+          <line x1="270" y1="41" x2="320" y2="41" stroke="var(--primary)" stroke-width="2"/>
+          <rect x="320" y="20" width="120" height="42" rx="6" fill="var(--content)" stroke="var(--success)" stroke-width="2"/>
+          <text x="334" y="45" fill="var(--success)" font-weight="700">XOR Edge → dst</text>
+          <path d="M 295 41 L 295 85 L 270 85" fill="none" stroke="var(--muted-foreground)" stroke-width="1.8"/>
+          <rect x="175" y="70" width="95" height="28" rx="5" fill="var(--content)" stroke="var(--border)"/>
+          <text x="192" y="88" fill="var(--muted-foreground)">Ack Sync</text>
+          <path d="M 175 84 L 55 84 L 55 62" fill="none" stroke="var(--muted-foreground)" stroke-width="1.8"/>
+        </svg>`
+      },
+      {
+        title: '4. cdcforge_gray_sync.sv — Registered Gray-Code Counter Synchronizer',
+        badge: 'Monotonic Counters',
+        when: 'Passing monotonic counters or FIFO pointers across async clocks so at most 1 bit changes per step (zero multi-bit tearing).',
+        proof: 'Registered Gray encoding, Hamming distance ≤ 1, bijective bin↔Gray decode.',
+        snippet: `cdcforge_gray_sync #(.WIDTH(8), .STAGES(2), .VENDOR("GOWIN")) u_gray (\n  .src_clk(clk_a), .src_rst_n(rst_a_n), .src_bin(cnt_a),\n  .dst_clk(clk_b), .dst_rst_n(rst_b_n), .dst_bin(cnt_b)\n);`,
+        svg: `<svg viewBox="0 0 460 110" class="w-full svg-schematic">
+          <rect x="10" y="28" width="115" height="52" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="20" y="51" fill="var(--foreground)">Bin→Gray</text>
+          <text x="20" y="68" fill="var(--success)">+ Src Reg</text>
+          <line x1="125" y1="54" x2="180" y2="54" stroke="var(--warning)" stroke-width="2.5"/>
+          <line x1="152" y1="10" x2="152" y2="100" stroke="var(--error)" stroke-dasharray="4 3"/>
+          <rect x="180" y="28" width="115" height="52" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="194" y="58" fill="var(--foreground)" font-weight="700">N-Stage Sync</text>
+          <line x1="295" y1="54" x2="335" y2="54" stroke="var(--primary)" stroke-width="2"/>
+          <rect x="335" y="28" width="115" height="52" rx="6" fill="var(--content)" stroke="var(--success)" stroke-width="2"/>
+          <text x="351" y="58" fill="var(--success)" font-weight="700">Gray→Bin</text>
+        </svg>`
+      },
+      {
+        title: '5. cdcforge_mcp_reg.sv — Multi-Cycle Path (MCP) Register Crossing',
+        badge: 'Multi-Bit Data Word',
+        when: 'Passing arbitrary multi-bit words/CSRs/telemetry without a FIFO. Holds source payload rock-steady until destination ack returns.',
+        proof: 'Payload stability while in-flight, capture integrity, handshake safety.',
+        snippet: `cdcforge_mcp_reg #(.WIDTH(32), .STAGES(2), .VENDOR("GOWIN")) u_mcp (\n  .src_clk(clk_a), .src_rst_n(rst_a_n), .src_send(go), .src_data(wdata), .src_ready(rdy),\n  .dst_clk(clk_b), .dst_rst_n(rst_b_n), .dst_valid(vld), .dst_data(rdata)\n);`,
+        svg: `<svg viewBox="0 0 460 110" class="w-full svg-schematic">
+          <rect x="10" y="14" width="110" height="38" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="20" y="37" fill="var(--foreground)">Hold Reg [W]</text>
+          <line x1="120" y1="33" x2="315" y2="33" stroke="var(--success)" stroke-width="3"/>
+          <text x="162" y="26" fill="var(--success)">Stable Data Bus</text>
+          <line x1="220" y1="8" x2="220" y2="104" stroke="var(--error)" stroke-dasharray="4 3"/>
+          <rect x="315" y="14" width="130" height="38" rx="6" fill="var(--content)" stroke="var(--success)" stroke-width="2"/>
+          <text x="328" y="37" fill="var(--success)" font-weight="700">Mux-EN Capture</text>
+          <rect x="135" y="66" width="170" height="32" rx="6" fill="var(--card)" stroke="var(--warning)" stroke-width="2"/>
+          <text x="150" y="86" fill="var(--warning)">Closed-Loop Req/Ack</text>
+          <path d="M 305 82 L 380 82 L 380 52" fill="none" stroke="var(--warning)" stroke-width="2"/>
+        </svg>`
+      },
+      {
+        title: '6. cdcforge_async_fifo.sv — Cummings Style #1 Async FIFO',
+        badge: 'High-Throughput Streaming',
+        when: 'Sustained full-rate multi-bit streaming between independent clocks (DMA, Ethernet, ADC/DAC, Tang 20K clk_b→clk_c).',
+        proof: 'Gray pointer adjacency, no overflow/underflow, monotonic pointers, CDC clean.',
+        snippet: `cdcforge_async_fifo #(.DW(16), .AW(4), .STAGES(2), .VENDOR("GOWIN")) u_fifo (\n  .wclk(clk_b), .wrst_n(rst_b_n), .winc(push), .wdata(din), .wfull(full),\n  .rclk(clk_c), .rrst_n(rst_c_n), .rinc(pop),  .rdata(dout), .rempty(empty)\n);`,
+        svg: `<svg viewBox="0 0 460 110" class="w-full svg-schematic">
+          <rect x="10" y="14" width="115" height="36" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="20" y="36" fill="var(--foreground)">wptr Gray+Full</text>
+          <rect x="155" y="14" width="145" height="44" rx="6" fill="var(--content)" stroke="var(--success)" stroke-width="2"/>
+          <text x="174" y="40" fill="var(--success)" font-weight="700">Dual-Port RAM</text>
+          <rect x="330" y="14" width="120" height="36" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="340" y="36" fill="var(--foreground)">rptr Gray+Empty</text>
+          <line x1="228" y1="62" x2="228" y2="105" stroke="var(--error)" stroke-dasharray="4 3"/>
+          <rect x="85" y="68" width="285" height="30" rx="6" fill="var(--card)" stroke="var(--warning)" stroke-width="1.8"/>
+          <text x="115" y="87" fill="var(--warning)">Cross-Synchronized Gray Pointers</text>
+        </svg>`
+      },
+      {
+        title: '7. cdcforge_bus_mailbox.sv — Backpressured Ready/Valid Bus Mailbox',
+        badge: 'AXI-Stream / Control Bus',
+        when: 'Single-beat control/command channels requiring full AXI-Stream ready/valid backpressure without paying for a FIFO RAM.',
+        proof: 'AXI-Stream valid/data stability under stall, handshake safety, non-vacuity.',
+        snippet: `cdcforge_bus_mailbox #(.WIDTH(16), .STAGES(2), .VENDOR("GOWIN")) u_mbox (\n  .src_clk(clk_c), .src_rst_n(rst_c_n), .src_valid(sv), .src_ready(sr), .src_data(sd),\n  .dst_clk(clk_b), .dst_rst_n(rst_b_n), .dst_valid(dv), .dst_ready(dr), .dst_data(dd)\n);`,
+        svg: `<svg viewBox="0 0 460 110" class="w-full svg-schematic">
+          <rect x="10" y="20" width="125" height="68" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="20" y="44" fill="var(--foreground)">Src Valid/Ready</text>
+          <text x="20" y="66" fill="var(--muted-foreground)">Payload Hold</text>
+          <line x1="135" y1="40" x2="315" y2="40" stroke="var(--success)" stroke-width="2.5"/>
+          <line x1="225" y1="8" x2="225" y2="104" stroke="var(--error)" stroke-dasharray="4 3"/>
+          <rect x="165" y="56" width="120" height="34" rx="5" fill="var(--content)" stroke="var(--warning)" stroke-width="1.8"/>
+          <text x="176" y="77" fill="var(--warning)">2-FF Req↔Ack</text>
+          <rect x="315" y="20" width="135" height="68" rx="6" fill="var(--content)" stroke="var(--success)" stroke-width="2"/>
+          <text x="325" y="44" fill="var(--success)" font-weight="700">Dst Valid/Ready</text>
+          <text x="325" y="66" fill="var(--muted-foreground)">Stall-Safe Reg</text>
+        </svg>`
+      },
+      {
+        title: '8. cdcforge_skid_buffer.sv — Zero-BRAM 2-Entry Ping-Pong Gray Skid Buffer',
+        badge: 'Zero-BRAM Pipeline',
+        when: 'Timing-closure / high-speed ready-valid crossings where you need 2-deep elastic buffering purely in flip-flops (no BRAM).',
+        proof: '2-bit Gray adjacency, zero-BRAM registered outputs, valid/ready stability, CDC clean.',
+        snippet: `cdcforge_skid_buffer #(.WIDTH(16), .STAGES(2), .VENDOR("GOWIN")) u_skid (\n  .src_clk(clk_b), .src_rst_n(rst_b_n), .src_valid(sv), .src_ready(sr), .src_data(sd),\n  .dst_clk(clk_a), .dst_rst_n(rst_a_n), .dst_valid(dv), .dst_ready(dr), .dst_data(dd)\n);`,
+        svg: `<svg viewBox="0 0 460 110" class="w-full svg-schematic">
+          <rect x="10" y="18" width="110" height="74" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="20" y="46" fill="var(--foreground)">2-Bit Gray</text>
+          <text x="20" y="68" fill="var(--muted-foreground)">Write Ptr</text>
+          <rect x="155" y="14" width="145" height="34" rx="5" fill="var(--content)" stroke="var(--success)" stroke-width="2"/>
+          <text x="176" y="36" fill="var(--success)" font-weight="700">Slot 0 [FF Reg]</text>
+          <rect x="155" y="58" width="145" height="34" rx="5" fill="var(--content)" stroke="var(--success)" stroke-width="2"/>
+          <text x="176" y="80" fill="var(--success)" font-weight="700">Slot 1 [FF Reg]</text>
+          <rect x="335" y="18" width="115" height="74" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="345" y="46" fill="var(--foreground)">2-Bit Gray</text>
+          <text x="345" y="68" fill="var(--muted-foreground)">Read Mux</text>
+        </svg>`
+      },
+      {
+        title: '9. Sipeed Tang 20K 3-Clock Self-Checking Hardware Demo',
+        badge: 'Gowin GW2A · All 8 Primitives',
+        when: 'Hardware-in-the-loop silicon torture test on Tang Nano 20K / Tang Primer 20K with 48-bit pass_count & sticky error LED.',
+        proof: 'Unbounded PDR proof (tx/exp LFSR nonzero, pass_count monotonic, error_sticky latches).',
+        snippet: `// 27 MHz -> MCP -> 37.125 MHz -> Async FIFO -> 59.4 MHz -> Mailbox -> 37.125 MHz -> Skid -> 27 MHz\n// + 3x Reset Sync + Sync FF + Pulse Sync + Gray Sync + 48-bit pass_count`,
+        svg: `<svg viewBox="0 0 460 110" class="w-full svg-schematic">
+          <rect x="8" y="14" width="94" height="36" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="16" y="36" fill="var(--foreground)">27MHz LFSR</text>
+          <line x1="102" y1="32" x2="132" y2="32" stroke="var(--warning)" stroke-width="2"/>
+          <rect x="132" y="14" width="84" height="36" rx="6" fill="var(--content)" stroke="var(--warning)" stroke-width="2"/>
+          <text x="144" y="36" fill="var(--warning)">MCP→37M</text>
+          <line x1="216" y1="32" x2="246" y2="32" stroke="var(--success)" stroke-width="2"/>
+          <rect x="246" y="14" width="90" height="36" rx="6" fill="var(--content)" stroke="var(--success)" stroke-width="2"/>
+          <text x="255" y="36" fill="var(--success)">FIFO→59M</text>
+          <path d="M 336 32 L 368 32 L 368 78 L 336 78" fill="none" stroke="var(--primary)" stroke-width="2"/>
+          <rect x="236" y="60" width="100" height="36" rx="6" fill="var(--content)" stroke="var(--primary)" stroke-width="2"/>
+          <text x="245" y="82" fill="var(--primary)">MBox→37M</text>
+          <line x1="236" y1="78" x2="208" y2="78" stroke="var(--success)" stroke-width="2"/>
+          <rect x="112" y="60" width="96" height="36" rx="6" fill="var(--content)" stroke="var(--success)" stroke-width="2"/>
+          <text x="120" y="82" fill="var(--success)">Skid→27M</text>
+          <line x1="112" y1="78" x2="88" y2="78" stroke="var(--primary)" stroke-width="2"/>
+          <rect x="8" y="60" width="80" height="36" rx="6" fill="var(--card)" stroke="var(--success)" stroke-width="2"/>
+          <text x="16" y="82" fill="var(--success)" font-weight="700">pass_cnt</text>
+        </svg>`
+      }
+    ];
+
+    const solGrid = document.getElementById('solutions-grid');
+    SOLUTIONS.forEach(s => {
+      const card = document.createElement('div');
+      card.className = 'bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3 flex flex-col justify-between';
+      card.innerHTML = `
+        <div class="space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <h3 class="text-sm font-bold leading-snug">${s.title}</h3>
+            <span class="shrink-0 text-xs px-2 py-0.5 rounded bg-[var(--content)] border border-[var(--border)] text-[var(--primary)] font-medium">${s.badge}</span>
+          </div>
+          <div class="w-full overflow-x-auto bg-[var(--background)] border border-[var(--border)] rounded-lg p-2">${s.svg}</div>
+          <p class="text-xs text-[var(--muted-foreground)]"><strong class="text-[var(--foreground)]">When to use:</strong> ${s.when}</p>
+          <p class="text-xs text-[var(--muted-foreground)]"><strong class="text-[var(--success)]">VeloFormal Proof:</strong> ${s.proof}</p>
+        </div>
+        <pre class="code-box bg-[var(--content)] border border-[var(--border)] rounded-lg p-2.5 overflow-x-auto text-[var(--code-foreground)]">${s.snippet}</pre>
+      `;
+      solGrid.appendChild(card);
+    });
+
+    // -----------------------------------------------------------------------
+    // Tab 4: Complete Source File Catalog
+    // -----------------------------------------------------------------------
+    const CATALOG = [
+      ['rtl/cdcforge_sync_ff.sv', 'RTL Primitive', 'Parameterizable N-stage synchronizer with vendor synthesis attributes (XILINX/ACTEL/RTG4/RTAX/LATTICE/GOWIN/GENERIC)', 'Use for single-bit flags, Gray bits, or as the building block inside higher CDC primitives.'],
+      ['rtl/cdcforge_reset_sync.sv', 'RTL Primitive', 'Async-assert, sync-deassert reset bridge', 'Instantiate once per clock domain to eliminate Reset Domain Crossing (RDC) glitches.'],
+      ['rtl/cdcforge_pulse_sync.sv', 'RTL Primitive', 'Closed-loop toggle pulse synchronizer with src_busy backpressure', 'Use for single-cycle events across any clock ratio (especially fast → slow).'],
+      ['rtl/cdcforge_gray_sync.sv', 'RTL Primitive', 'Registered binary→Gray→sync→binary counter synchronizer', 'Use for monotonic counters, timestamps, or FIFO pointers.'],
+      ['rtl/cdcforge_mcp_reg.sv', 'RTL Primitive', 'Multi-Cycle Path (MCP) closed-loop register synchronizer', 'Use for multi-bit words/CSRs where throughput < 1 word per ~4 cycles.'],
+      ['rtl/cdcforge_async_fifo.sv', 'RTL Primitive', 'Cummings Style #1 dual-clock asynchronous FIFO', 'Use for high-throughput streaming multi-bit data between independent clocks.'],
+      ['rtl/cdcforge_bus_mailbox.sv', 'RTL Primitive', 'Backpressured AXI-Stream ready/valid CDC mailbox', 'Use for single-word request/response buses needing full ready/valid stall semantics.'],
+      ['rtl/cdcforge_skid_buffer.sv', 'RTL Primitive', 'Zero-BRAM 2-entry ping-pong Gray CDC skid buffer', 'Use for timing-critical ready/valid crossings with zero BRAM usage.'],
+      ['rtl/cdcforge_vendor_wrappers.sv', 'Vendor Wrappers', 'Drop-in wrappers for XILINX, ACTEL, RTG4, RTAX, LATTICE, GOWIN', 'Instantiate directly or use for 6-way SLEC equivalence regression.'],
+      ['rtl/cdcforge_buggy_cdc.sv', 'Negative Test', 'Deliberately unsynchronized multi-bit CDC anti-pattern', 'Used to verify structural CDC tools catch real bugs (multi_bit_cdc + GRAY FAIL).'],
+      ['contracts/*.vfc', 'Formal Specs', '8 non-invasive VeloFormal .vfc contracts + Cameo.Formal round-trip', 'Run veloformal contract / audit to prove safety, vacuity, and mutation score.'],
+      ['constraints/xilinx_vivado.xdc', 'Constraints', 'Xilinx Vivado XDC (ASYNC_REG + datapath_only max_delay)', 'Add to Vivado project for 7-Series, UltraScale(+), and Versal.'],
+      ['constraints/microsemi_rtg4_libero.sdc', 'Constraints', 'Microsemi RTG4 Libero SDC (1.5ns inter-stage max_delay for 3-FF)', 'Add to Libero SoC for RTG4 space-flight builds.'],
+      ['constraints/microsemi_rtax_designer.sdc', 'Constraints', 'Microsemi RTAX-S/SL Designer SDC (2.0ns inter-stage max_delay)', 'Add to Designer for RTAX-S/SL antifuse space-flight builds.'],
+      ['constraints/actel_microchip_libero.sdc', 'Constraints', 'Microchip PolarFire / SmartFusion2 / IGLOO2 SDC', 'Add to Libero SoC for commercial/industrial Microchip FPGAs.'],
+      ['constraints/lattice_radiant.ldc', 'Constraints', 'Lattice Radiant / Diamond LDC constraints', 'Add to Radiant/Diamond for CrossLink-NX, ECP5, MachXO3, iCE40.'],
+      ['constraints/gowin_eda.sdc', 'Constraints', 'Gowin EDA SDC constraints (1.5ns inter-stage max_delay)', 'Add to Gowin EDA for GW1N, GW2A, GW5A.'],
+      ['boards/sipeed_tang20k/*', 'Hardware Demo', '3-clock 8-primitive self-checking loopback (rPLLs, .cst, .sdc, .vfc)', 'Synthesize directly for Sipeed Tang Nano 20K or Tang Primer 20K; monitors 48-bit pass_count.'],
+      ['docs/FPGA_SYNCHRONIZER_DIRECTIVES.md', 'Documentation', 'Cross-vendor research matrix on forcing adjacent FF placement', 'Reference guide for RTL attributes + SDC/XDC/PDC/CST placement rules.'],
+    ];
+    const catBody = document.getElementById('catalog-tbody');
+    CATALOG.forEach(([path, cat, desc, how]) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="py-2 pr-3 font-mono font-semibold text-[var(--primary)] whitespace-nowrap">${path}</td>
+        <td class="py-2 px-2 whitespace-nowrap"><span class="px-2 py-0.5 rounded bg-[var(--content)] border border-[var(--border)]">${cat}</span></td>
+        <td class="py-2 px-2 text-[var(--foreground)]">${desc}</td>
+        <td class="py-2 pl-2 text-[var(--muted-foreground)]">${how}</td>
+      `;
+      catBody.appendChild(tr);
+    });
+
+    // Initial render
+    drawMtbfChart();
+  </script>
+</body>
+</html>
