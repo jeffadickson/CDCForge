@@ -51,6 +51,10 @@ See [`docs/FPGA_SYNCHRONIZER_DIRECTIVES.md`](docs/FPGA_SYNCHRONIZER_DIRECTIVES.m
 - **Self-Checking & Error-Free Counter**: Deterministic 16-bit maximal-length LFSR generator & mirror checker with a **48-bit `pass_count`** error-free iteration counter, `error_sticky`, and `error_count` wired to the 6 onboard LEDs.
 - **Formally Proved**: [`cdcforge_tang20k_selftest.vfc`](boards/sipeed_tang20k/cdcforge_tang20k_selftest.vfc) proved unbounded by VeloFormal PDR.
 
+## StrictDoc Requirements Traceability (`requirements/cdcforge_hrs.sdoc`)
+
+Formal DO-254 / ECSS-style hardware requirements with bidirectional traceability to RTL, `.vfc` contracts, and vendor constraint files live in [`requirements/cdcforge_hrs.sdoc`](requirements/cdcforge_hrs.sdoc) (configured via [`strictdoc.toml`](strictdoc.toml)).
+
 ## Interactive HTML Deep Dive (`docs/metastability_and_cdc_deep_dive.html`)
 
 Open [`docs/metastability_and_cdc_deep_dive.html`](docs/metastability_and_cdc_deep_dive.html) in any browser for:
@@ -75,9 +79,9 @@ veloformal audit rtl/cdcforge_sync_ff.sv rtl/cdcforge_gray_sync.sv \
     --spec contracts/cdcforge_gray_sync.vfc \
     --top cdcforge_gray_sync --format json
 
-# 4. 6-Way Vendor SLEC Equivalence (GENERIC == XILINX == ACTEL == RTG4 == RTAX == LATTICE == GOWIN)
+# 4. 6-Way Vendor SLEC Equivalence (2-stage XILINX/ACTEL/LATTICE/GOWIN + 3-stage RTG4/RTAX)
 veloformal equiv \
-    --gold rtl/cdcforge_sync_ff.sv --gold rtl/cdcforge_vendor_wrappers.sv --gold-top cdcforge_sync_generic \
+    --gold rtl/cdcforge_sync_ff.sv --gold rtl/cdcforge_vendor_wrappers.sv --gold-top cdcforge_sync_generic_3s \
     --gate rtl/cdcforge_sync_ff.sv --gate rtl/cdcforge_vendor_wrappers.sv --gate-top cdcforge_sync_rtg4 \
     --reset dst_rst_n=0
 
