@@ -570,37 +570,37 @@
               <tr>
                 <td class="py-2 pr-3 font-mono font-bold text-[var(--primary)]">"XILINX"</td>
                 <td class="py-2 px-2 text-[var(--success)] font-semibold">Yes (ASYNC_REG)</td>
-                <td class="py-2 px-2 font-mono">ASYNC_REG="TRUE", SHREG_EXTRACT="NO", DONT_TOUCH="TRUE"</td>
-                <td class="py-2 pl-2 font-mono">constraints/xilinx_vivado.xdc (auto SLICE pack)</td>
+                <td class="py-2 px-2 font-mono">ASYNC_REG="TRUE", SHREG_EXTRACT="NO"</td>
+                <td class="py-2 pl-2 font-mono">constraints/xilinx_vivado.xdc (auto SLICE pack + scoped set_bus_skew)</td>
               </tr>
               <tr>
                 <td class="py-2 pr-3 font-mono font-bold text-[var(--warning)]">"RTG4"</td>
                 <td class="py-2 px-2 text-[var(--muted-foreground)]">No (SDC + PDC)</td>
-                <td class="py-2 px-2 font-mono">syn_preserve=1, syn_keep=1, syn_srlstyle="registers"</td>
-                <td class="py-2 pl-2 font-mono">constraints/microsemi_rtg4_libero.sdc (set_max_delay 1.5ns, STAGES=3)</td>
+                <td class="py-2 px-2 font-mono">syn_preserve=1, syn_srlstyle="registers"</td>
+                <td class="py-2 pl-2 font-mono">constraints/microsemi_rtg4_libero.sdc (set_max_delay 2.5ns, STAGES=3)</td>
               </tr>
               <tr>
                 <td class="py-2 pr-3 font-mono font-bold text-[var(--error)]">"RTAX"</td>
                 <td class="py-2 px-2 text-[var(--muted-foreground)]">No (SDC + PDC)</td>
-                <td class="py-2 px-2 font-mono">syn_preserve=1, syn_keep=1, syn_radhardlevel="none"</td>
-                <td class="py-2 pl-2 font-mono">constraints/microsemi_rtax_designer.sdc (set_max_delay 2.0ns; silicon R-cell TMR)</td>
+                <td class="py-2 px-2 font-mono">syn_preserve=1, syn_radhardlevel="none"</td>
+                <td class="py-2 pl-2 font-mono">constraints/microsemi_rtax_designer.sdc (set_max_delay 3.0ns; verify R-cell DFC1*)</td>
               </tr>
               <tr>
                 <td class="py-2 pr-3 font-mono font-bold">"ACTEL"</td>
                 <td class="py-2 px-2 text-[var(--muted-foreground)]">No (SDC + PDC)</td>
-                <td class="py-2 px-2 font-mono">syn_preserve=1, syn_keep=1, syn_srlstyle="registers"</td>
+                <td class="py-2 px-2 font-mono">syn_preserve=1, syn_srlstyle="registers"</td>
                 <td class="py-2 pl-2 font-mono">constraints/actel_microchip_libero.sdc (set_max_delay 1.5ns)</td>
               </tr>
               <tr>
                 <td class="py-2 pr-3 font-mono font-bold">"GOWIN"</td>
                 <td class="py-2 px-2 text-[var(--muted-foreground)]">No (SDC + CST)</td>
-                <td class="py-2 px-2 font-mono">syn_preserve=1, syn_keep=1, syn_ramstyle="distributed_ram"</td>
+                <td class="py-2 px-2 font-mono">syn_preserve=1, syn_srlstyle="registers"</td>
                 <td class="py-2 pl-2 font-mono">constraints/gowin_eda.sdc (set_max_delay 1.5ns + optional INS_LOC)</td>
               </tr>
               <tr>
                 <td class="py-2 pr-3 font-mono font-bold">"LATTICE"</td>
                 <td class="py-2 px-2 text-[var(--muted-foreground)]">No (LDC + UGROUP)</td>
-                <td class="py-2 px-2 font-mono">syn_preserve=1, syn_keep=1, NOMERGE="TRUE"</td>
+                <td class="py-2 px-2 font-mono">syn_preserve=1, syn_srlstyle="registers"</td>
                 <td class="py-2 pl-2 font-mono">constraints/lattice_radiant.ldc (set_max_delay 1.5ns)</td>
               </tr>
             </tbody>
@@ -687,11 +687,11 @@
         id: 'rtg4',
         name: 'Microsemi RTG4 (TMR SLE)',
         process: '65nm Rad-Tol Flash',
-        tau_ps: 95.0,       // Conservative 65nm silicon-TMR SLE + radiation corner
+        tau_ps: 95.0,       // Conservative 65nm silicon-TMR SLE model estimate (unpublished NDA)
         W_ps: 45.0,
-        t_ff_ns: 1.05,      // Includes internal TMR voter + SET filter overhead
+        t_ff_ns: 1.50,      // Includes internal TMR voter + SET filter worst-case PVT+TID
         colorVar: '--warning',
-        source: '65nm Rad-Tol TMR SLE worst-case model',
+        source: 'Conservative 65nm model estimate (NDA silicon)',
         highlight: true,
       },
       {
@@ -708,10 +708,18 @@
     ];
 
     const SEC_PER_YEAR = 365.25 * 24 * 3600;
+    const T_SKEW_JITTER_NS = 0.20;
 
     function calcLog10MtbfYears(fpga, fclkMHz, fdataMHz, trouteNs, stages, chains) {
       const Tclk_ns = 1000.0 / fclkMHz;
-      const slackPerStage_ns = Math.max(0, Tclk_ns - fpga.t_ff_ns - trouteNs);
+      const slackPerStage_ns = Tclk_ns - fpga.t_ff_ns - trouteNs - T_SKEW_JITTER_NS;
+      if (slackPerStage_ns <= 0) {
+        return {
+          tres_ns: 0,
+          setupFail: true,
+          log10_years: -99,
+        };
+      }
       const tres_ns = (stages - 1) * slackPerStage_ns;
       const tau_ns = fpga.tau_ps / 1000.0;
       const W_s = fpga.W_ps * 1e-12;
@@ -721,11 +729,15 @@
       const log10_sec = (tres_ns / tau_ns) * Math.LOG10E - Math.log10(W_s * fc_hz * fd_hz * chains);
       return {
         tres_ns,
+        setupFail: false,
         log10_years: log10_sec - Math.log10(SEC_PER_YEAR),
       };
     }
 
-    function formatMtbf(log10Years) {
+    function formatMtbf(log10Years, setupFail) {
+      if (setupFail) {
+        return 'SETUP FAIL (0 s)';
+      }
       if (log10Years < -8) {
         const ms = Math.pow(10, log10Years) * SEC_PER_YEAR * 1000;
         return ms < 0.01 ? '< 0.01 ms (FAIL)' : `${ms.toFixed(2)} ms (FAIL)`;
@@ -735,8 +747,9 @@
         return `${sec.toFixed(2)} sec (FAIL)`;
       }
       if (log10Years < 0) {
-        const days = Math.pow(10, log10Years) * 365.25;
-        return `${days.toFixed(1)} days (RISKY)`;
+        const hrs = Math.pow(10, log10Years) * 365.25 * 24;
+        if (hrs < 48) return `${hrs.toFixed(1)} hours (FAIL)`;
+        return `${(hrs / 24).toFixed(1)} days (RISKY)`;
       }
       if (log10Years < 6) {
         const yrs = Math.pow(10, log10Years);
@@ -790,7 +803,7 @@
           <td class="py-2 px-2 font-mono">${fpga.W_ps.toFixed(1)}</td>
           <td class="py-2 px-2 font-mono">${fpga.t_ff_ns.toFixed(2)} ns</td>
           <td class="py-2 px-2 font-mono">${res.tres_ns.toFixed(2)} ns</td>
-          <td class="py-2 px-2 font-mono ${statusCls}">${formatMtbf(res.log10_years)}</td>
+          <td class="py-2 px-2 font-mono ${statusCls}">${formatMtbf(res.log10_years, res.setupFail)}</td>
           <td class="py-2 pl-2 text-[var(--muted-foreground)]">${fpga.source}</td>
         `;
         tbody.appendChild(tr);
