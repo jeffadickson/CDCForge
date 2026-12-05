@@ -476,7 +476,7 @@
               RTG4 (65nm rad-tolerant Flash) embeds a <strong>silicon TMR voter + optional SET filter</strong> inside every SLE flip-flop. That adds ~0.9–1.2 ns of intrinsic <span class="font-mono">t_co + t_su</span> overhead and increases effective <span class="font-mono">τ ≈ 95 ps</span> at worst-case PVT + TID radiation corners.
             </p>
             <p class="text-[var(--muted-foreground)]">
-              Slide <strong>t<sub>route</sub></strong> above 2.5 ns at 150 MHz with 2-FF and watch RTG4 drop below a 10-year satellite mission — then switch to <strong>3-FF</strong> or tighten <span class="font-mono">set_max_delay 1.5 ns</span> to restore &gt;10<sup>20</sup> years!
+              <strong>Microsemi Rule of Thumb:</strong> 2-FF (<span class="font-mono">STAGES=2</span>) suffices for destination clocks <strong>≤ 125 MHz</strong> with tight inter-stage routing; use <strong>3-FF (<span class="font-mono">STAGES=3</span>)</strong> for clocks <strong>&gt; 125 MHz</strong> (such as 150 MHz above) to maintain space-grade MTBF!
             </p>
           </div>
         </div>
