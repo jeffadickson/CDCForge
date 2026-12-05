@@ -16,14 +16,15 @@ Every CDCForge primitive directly implements the rules from:
 
 | Module | Function | Cummings Reference | Formal Proof Coverage |
 | :--- | :--- | :--- | :--- |
-| `cdcforge_sync_ff.sv` | N-stage (`STAGES >= 2`) bit/vector synchronizer with FPGA vendor attributes | SNUG 2008 §4.1 | 2-stage pipeline proof, non-vacuity, 4-way vendor SLEC, 4-gate Trust Audit |
+| `cdcforge_sync_ff.sv` | N-stage (`STAGES >= 2`) bit/vector synchronizer with FPGA vendor attributes | SNUG 2008 §4.1 | `STAGES=2` &amp; `STAGES=4` proofs ([`contracts/cdcforge_sync_ff.vfc`](contracts/cdcforge_sync_ff.vfc), [`cdcforge_sync_ff_4s.vfc`](contracts/cdcforge_sync_ff_4s.vfc)), non-vacuity, 6-way vendor SLEC (`STAGES=2,3,4`) |
 | `cdcforge_reset_sync.sv` | Async-assert, sync-deassert reset bridge | SNUG 2003 / 2008 | Clean deassertion latency, RDC-safe release, non-vacuity |
-| `cdcforge_pulse_sync.sv` | Closed-loop toggle pulse synchronizer (fast↔slow safe) | SNUG 2008 §5.2 | Busy XOR invariant, no spurious toggle, zero drop, structural CDC clean |
-| `cdcforge_gray_sync.sv` | Registered Gray-code counter synchronizer | SNUG 2002 / 2008 §5.5 | Registered Gray encoding, Hamming distance ≤ 1, bijective decode, structural CDC clean |
-| `cdcforge_mcp_reg.sv` | Closed-loop Multi-Cycle Path (MCP) register synchronizer | SNUG 2008 §5.6 | Payload stability while in-flight, capture data integrity, handshake safety |
-| `cdcforge_async_fifo.sv` | Dual-clock asynchronous FIFO (Gray pointers + dual-port RAM) | SNUG 2002 Style #1 | Gray pointer encoding & adjacency, no overflow/underflow, monotonic pointers, structural CDC clean |
-| `cdcforge_bus_mailbox.sv` | Backpressured ready/valid CDC bus mailbox | SNUG 2008 §5.6 + AXI-Stream | Valid/ready stability under backpressure, held payload stability, handshake safety |
-| `cdcforge_skid_buffer.sv` | 2-entry registered ping-pong Gray CDC skid buffer (zero BRAM) | SNUG 2002 (AW=1) + Skid | 2-bit Gray adjacency, zero-BRAM registered outputs, valid/ready stability, structural CDC clean |
+| `cdcforge_dual_reset_sync.sv` | Coordinated dual-domain reset bridge &amp; cross-domain release handshake | SNUG 2008 + XPM-style | Unilateral-assert resets both sides, busy release gate (`DualResetSync.lean` + `.vfc`) |
+| `cdcforge_pulse_sync.sv` | Closed-loop toggle pulse synchronizer (`COORD_RST` 0/1) | SNUG 2008 §5.2 | Busy XOR invariant, no spurious toggle, zero drop, structural CDC clean |
+| `cdcforge_gray_sync.sv` | Registered Gray-code counter synchronizer (`COORD_RST` 0/1) | SNUG 2002 / 2008 §5.5 | Registered Gray encoding, Hamming distance ≤ 1, bijective decode, structural CDC clean |
+| `cdcforge_mcp_reg.sv` | Closed-loop Multi-Cycle Path register synchronizer (`COORD_RST` 0/1) | SNUG 2008 §5.6 | Payload stability, capture integrity + unilateral-reset-safe `COORD_RST=1` (`cdcforge_mcp_reg_coord.vfc`) |
+| `cdcforge_async_fifo.sv` | Dual-clock async FIFO (`COORD_RST` 0/1, Gray ptrs + dual-port RAM) | SNUG 2002 Style #1 | Gray pointer encoding &amp; adjacency, no overflow/underflow, `COORD_RST=1` unilateral-reset contract |
+| `cdcforge_bus_mailbox.sv` | Backpressured ready/valid CDC bus mailbox (`COORD_RST` 0/1) | SNUG 2008 §5.6 + AXI-Stream | Valid/ready stability under backpressure, held payload stability, handshake safety |
+| `cdcforge_skid_buffer.sv` | 2-entry registered ping-pong Gray CDC skid buffer (`COORD_RST` 0/1) | SNUG 2002 (AW=1) + Skid | 2-bit Gray adjacency, zero-BRAM registered outputs, valid/ready stability, structural CDC clean |
 | `cdcforge_vendor_wrappers.sv` | Drop-in `XILINX` / `ACTEL` / `RTG4` / `RTAX` / `LATTICE` / `GOWIN` wrappers | Vendor App Notes | 6-way SLEC bit-exact equivalence (`GENERIC == XILINX == ACTEL == RTG4 == RTAX == LATTICE == GOWIN`) |
 | `cdcforge_buggy_cdc.sv` | Deliberately buggy CDC reference (negative test) | Anti-patterns | Caught by `veloformal cdc` (`multi_bit_cdc` + `GRAY FAIL`) |
 
@@ -108,6 +109,7 @@ In addition to bounded/unbounded hardware PDR (`veloformal`), CDCForge ships a z
 | [`Gray.lean`](lean/CDCForge/Gray.lean) | [`cdcforge_gray_sync.sv`](rtl/cdcforge_gray_sync.sv) | `binToGray_grayToBin`, `grayToBin_binToGray`, `binToGray_succ_hamming_le1`, `cummings_full_iff`, `gray_sync_bijective_decode` |
 | [`SyncFF.lean`](lean/CDCForge/SyncFF.lean) | [`cdcforge_sync_ff.sv`](rtl/cdcforge_sync_ff.sv) | `sync_async_reset_immediate`, `sync_metastable_single_bit_safe`, `sync_transition_capture_latency` |
 | [`ResetSync.lean`](lean/CDCForge/ResetSync.lean) | [`cdcforge_reset_sync.sv`](rtl/cdcforge_reset_sync.sv) | `async_assert_immediate`, `monotonic_glitch_free_release`, `no_premature_release`, `clean_release_bounded` |
+| [`DualResetSync.lean`](lean/CDCForge/DualResetSync.lean) | [`cdcforge_dual_reset_sync.sv`](rtl/cdcforge_dual_reset_sync.sv) | `unilateral_src_assert_resets_both`, `unilateral_dst_assert_resets_both`, `dual_reset_no_premature_release`, `src_not_busy_implies_both_released` |
 | [`PulseSync.lean`](lean/CDCForge/PulseSync.lean) | [`cdcforge_pulse_sync.sv`](rtl/cdcforge_pulse_sync.sv) | `pulse_conservation`, `no_toggle_when_busy`, `no_spurious_dst_pulse`, `asymmetric_reset_release_safe`, `pulse_liveness_dst_decreases` |
 | [`McpReg.lean`](lean/CDCForge/McpReg.lean) | [`cdcforge_mcp_reg.sv`](rtl/cdcforge_mcp_reg.sv) | `hold_reg_quiescent_at_capture`, `hold_reg_stable_when_busy`, `mcp_channel_refinement`, `mcp_unilateral_reset_hazard` |
 | [`BusMailbox.lean`](lean/CDCForge/BusMailbox.lean) | [`cdcforge_bus_mailbox.sv`](rtl/cdcforge_bus_mailbox.sv) | `msg_reg_quiescent_while_inflight`, `dst_valid_data_integrity`, `axi_stream_stability`, `mailbox_refinement` |
@@ -115,7 +117,7 @@ In addition to bounded/unbounded hardware PDR (`veloformal`), CDCForge ships a z
 | [`SkidBuffer.lean`](lean/CDCForge/SkidBuffer.lean) | [`cdcforge_skid_buffer.sv`](rtl/cdcforge_skid_buffer.sv) | `skid_axi_stream_stability`, `skid_no_slot_collision`, `skid_queue_refinement`, `skid_dst_capture_progress` |
 | [`Audit.lean`](lean/CDCForge/Audit.lean) | Kernel axiom check | `#print axioms` verification confirming only `propext`, `Classical.choice`, `Quot.sound` (no `sorryAx`, no `bv_decide`) |
 
-> **Note on `cdcforge_sync_ff.sv`**: While the Lean theorems in `SyncFF.lean` and downstream modules hold for all `stages >= 2`, the SystemVerilog implementation in [`rtl/cdcforge_sync_ff.sv`](rtl/cdcforge_sync_ff.sv) instantiates concrete 2-stage and 3-stage vendor flip-flop primitives (`EFF_STAGES` capped at `2` or `3`, captured as `RtlSupportedStages` in `SyncFF.lean`).
+> **Two Reset Modes (`COORD_RST` = `0` vs `1`)**: Every dual-clock CDC primitive defaults to lightweight `COORD_RST = 0` (requiring a shared root reset synchronized per domain via `cdcforge_reset_sync` — asymmetric *release* is formally proved safe, whereas unilateral single-domain reset is hazardous, proved in `mcp_unilateral_reset_hazard` and `unilateral_reset_breaks_invariant`). Setting `COORD_RST = 1` embeds [`cdcforge_dual_reset_sync`](rtl/cdcforge_dual_reset_sync.sv) internally so asserting *either* reset input immediately resets both sides and holds launch/backpressure busy until both domains release cleanly (`CDC-RDC-003`).
 
 ```bash
 cd lean

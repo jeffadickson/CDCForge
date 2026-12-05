@@ -1,0 +1,20 @@
+// CDCForge Formal Contract: Coordinated-Reset MCP Register (`COORD_RST = 1`)
+// NOTE: NO `require aligned_dst_rst` — `src_rst_n` and `dst_rst_n` may assert independently!
+contract CdcForgeMcpRegCoord for cdcforge_mcp_reg {
+    clock posedge src_clk;
+
+    // Unilateral reset on EITHER domain blocks launch immediately & never fabricates dst_valid
+    invariant unilateral_rst_blocks_ready:
+        (!src_rst_n || !dst_rst_n) => !src_ready;
+    invariant unilateral_rst_clears_dst_valid:
+        (!src_rst_n || !dst_rst_n) => !dst_valid;
+
+    // Cummings MCP stability & capture integrity across arbitrary dual resets
+    invariant hold_reg_stable_when_busy:
+        prev(src_rst_n && dst_rst_n && !src_ready) => stable(hold_reg);
+    invariant capture_data_integrity:
+        (prev(src_rst_n && dst_rst_n) && !stable(dst_data) && dst_valid) => (dst_data == prev(hold_reg));
+
+    cover transfer_complete: dst_valid == 1;
+    cover unilateral_rst_hit: (!src_rst_n && dst_rst_n) && !dst_valid;
+}

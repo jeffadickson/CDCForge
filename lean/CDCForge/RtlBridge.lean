@@ -9,17 +9,70 @@
 import CDCForge
 import CDCForge.Generated.PulseSyncRtl
 import CDCForge.Generated.AsyncFifoRtl
+import CDCForge.Generated.SyncFF4Rtl
+import CDCForge.Generated.DualResetSyncRtl
 
 namespace CDCForge.RtlBridge
 
 open CDCForge
 open CDCForge.Generated
 
-/-! ### `cdcforge_sync_ff.sv` Parameterization Record (`EFF_STAGES` capped at 2..3) -/
+/-! ### `cdcforge_sync_ff.sv` Parameterization & 4-Stage Concrete SV Bridge -/
 
 theorem sync_ff_rtl_supported_stages :
-    RtlSupportedStages 2 ∧ RtlSupportedStages 3 :=
-  ⟨Or.inl rfl, Or.inr rfl⟩
+    ∀ n : Nat, n ≥ 2 → RtlSupportedStages n :=
+  fun _ hn => hn
+
+theorem sync_ff4_rtl_reset_safe (s : SyncFF4Rtl.State) (inp : SyncFF4Rtl.Inputs)
+    (hrst : inp.dst_rst_n = 0#1) :
+    let s' := SyncFF4Rtl.next s inp
+    s'.gen_generic_sync_s0 = 0#1 ∧
+    s'.gen_generic_sync_s1 = 0#1 ∧
+    s'.gen_generic_gen_s2_sync_s2 = 0#1 ∧
+    s'.gen_generic_gen_s2_gen_tail_gen_stage_3__sync_sx = 0#1 := by
+  simp [SyncFF4Rtl.next, hrst]
+
+private theorem bitvec1_cases (b : BitVec 1) : b = 0#1 ∨ b = 1#1 := by
+  rcases b with ⟨v, hv⟩
+  have : v = 0 ∨ v = 1 := by omega
+  rcases this with rfl | rfl
+  · left; rfl
+  · right; rfl
+
+private theorem extract0_append (hi lo : BitVec 1) :
+    BitVec.extractLsb' 0 1 (hi ++ lo) = lo := by
+  rcases bitvec1_cases hi with rfl | rfl <;> rcases bitvec1_cases lo with rfl | rfl <;> rfl
+
+private theorem extract0_append_cast (hi lo : BitVec 1) :
+    BitVec.extractLsb' 0 1 (((hi ++ lo)).cast (by omega : 1 + 1 = 2)) = lo :=
+  extract0_append hi lo
+
+theorem sync_ff4_rtl_exact_4cycle_latency (s₀ : SyncFF4Rtl.State) (clk : BitVec 1) (v : BitVec 1) :
+    let inp : SyncFF4Rtl.Inputs := { dst_clk := clk, dst_rst_n := 1#1, d_async := v }
+    let s₁ := SyncFF4Rtl.next s₀ inp
+    let s₂ := SyncFF4Rtl.next s₁ inp
+    let s₃ := SyncFF4Rtl.next s₂ inp
+    let s₄ := SyncFF4Rtl.next s₃ inp
+    s₄.gen_generic_gen_s2_gen_tail_gen_stage_3__sync_sx = v := by
+  dsimp only [SyncFF4Rtl.next]
+  have hnot1 : ~~~1#1 = 0#1 := rfl
+  have hneq01 : (0#1 == 1#1) = false := rfl
+  simp only [hnot1, hneq01, Bool.false_eq_true, ↓reduceIte, extract0_append_cast]
+
+theorem sync_ff4_rtl_not_3cycle_capped (s₀ : SyncFF4Rtl.State) (hinit : SyncFF4Rtl.initPred s₀)
+    (clk : BitVec 1) :
+    let inp : SyncFF4Rtl.Inputs := { dst_clk := clk, dst_rst_n := 1#1, d_async := 1#1 }
+    let s₁ := SyncFF4Rtl.next s₀ inp
+    let s₂ := SyncFF4Rtl.next s₁ inp
+    let s₃ := SyncFF4Rtl.next s₂ inp
+    let s₄ := SyncFF4Rtl.next s₃ inp
+    s₃.gen_generic_gen_s2_gen_tail_gen_stage_3__sync_sx = 0#1 ∧
+    s₄.gen_generic_gen_s2_gen_tail_gen_stage_3__sync_sx = 1#1 := by
+  rcases hinit with ⟨h0, h1, h2, _h3⟩
+  dsimp only [SyncFF4Rtl.next]
+  have hnot1 : ~~~1#1 = 0#1 := rfl
+  have hneq01 : (0#1 == 1#1) = false := rfl
+  simp [hnot1, hneq01, extract0_append, h0, h1, h2]
 
 /-! ### `cdcforge_async_fifo.sv` Concrete SV ↔ Universal Proof Bridge -/
 
@@ -98,13 +151,6 @@ theorem pulse_sync_rtl_busy_holds_toggle (s : PulseSyncRtl.State) (inp : PulseSy
 
 def bitvec1ToBool (b : BitVec 1) : Bool := b == 1#1
 
-private theorem bitvec1_cases (b : BitVec 1) : b = 0#1 ∨ b = 1#1 := by
-  rcases b with ⟨v, hv⟩
-  have : v = 0 ∨ v = 1 := by omega
-  rcases this with rfl | rfl
-  · left; rfl
-  · right; rfl
-
 /-- Exact transition correspondence between `PulseSyncRtl.next` (extracted from `cdcforge_pulse_sync.sv`)
     and `CDCForge.pulseBothUpdate` (`stages = 2`) under synchronous active-high release (`rst_n = 1`). -/
 theorem pulse_sync_rtl_matches_both_update (s : PulseSyncRtl.State) (inp : PulseSyncRtl.Inputs)
@@ -159,7 +205,45 @@ theorem pulse_sync_rtl_matches_both_update (s : PulseSyncRtl.State) (inp : Pulse
     dsimp [PulseSyncRtl.next, pulseBothUpdate, shiftStage]
     simp [hsr, has0]
 
+/-! ### `cdcforge_dual_reset_sync.sv` Concrete SV ↔ Coordinated-Reset Bridge -/
+
+theorem dual_reset_rtl_unilateral_src_resets_both (s : DualResetSyncRtl.State)
+    (inp : DualResetSyncRtl.Inputs) (hsrc : inp.src_arst_n = 0#1) :
+    let s' := DualResetSyncRtl.next s inp
+    s'.u_src_rst_u_rst_sync_gen_generic_sync_s0 = 0#1 ∧
+    s'.u_src_rst_u_rst_sync_gen_generic_sync_s1 = 0#1 ∧
+    s'.u_dst_rst_u_rst_sync_gen_generic_sync_s0 = 0#1 ∧
+    s'.u_dst_rst_u_rst_sync_gen_generic_sync_s1 = 0#1 := by
+  simp [DualResetSyncRtl.next, hsrc]
+
+theorem dual_reset_rtl_unilateral_dst_resets_both (s : DualResetSyncRtl.State)
+    (inp : DualResetSyncRtl.Inputs) (hdst : inp.dst_arst_n = 0#1) :
+    let s' := DualResetSyncRtl.next s inp
+    s'.u_src_rst_u_rst_sync_gen_generic_sync_s0 = 0#1 ∧
+    s'.u_src_rst_u_rst_sync_gen_generic_sync_s1 = 0#1 ∧
+    s'.u_dst_rst_u_rst_sync_gen_generic_sync_s0 = 0#1 ∧
+    s'.u_dst_rst_u_rst_sync_gen_generic_sync_s1 = 0#1 := by
+  simp [DualResetSyncRtl.next, hdst]
+
+private theorem bv1_or_one (b : BitVec 1) : (1#1 ||| b) = 1#1 := by
+  rcases bitvec1_cases b with rfl | rfl <;> rfl
+
+theorem dual_reset_rtl_busy_gates_release (s : DualResetSyncRtl.State)
+    (inp : DualResetSyncRtl.Inputs) (hboth : inp.src_arst_n = 0#1 ∨ inp.dst_arst_n = 0#1) :
+    let s' := DualResetSyncRtl.next s inp
+    ((~~~s'.u_src_rst_u_rst_sync_gen_generic_sync_s1) |||
+     (~~~s'.u_dst2src_rst_gen_generic_sync_s1)) = 1#1 ∧
+    ((~~~s'.u_dst_rst_u_rst_sync_gen_generic_sync_s1) |||
+     (~~~s'.u_src2dst_rst_gen_generic_sync_s1)) = 1#1 := by
+  rcases hboth with h | h <;> simp [DualResetSyncRtl.next, h, bv1_or_one]
+
 #print axioms sync_ff_rtl_supported_stages
+#print axioms sync_ff4_rtl_reset_safe
+#print axioms sync_ff4_rtl_exact_4cycle_latency
+#print axioms sync_ff4_rtl_not_3cycle_capped
+#print axioms dual_reset_rtl_unilateral_src_resets_both
+#print axioms dual_reset_rtl_unilateral_dst_resets_both
+#print axioms dual_reset_rtl_busy_gates_release
 #print axioms async_fifo_rtl_cummings_mask_eq
 #print axioms async_fifo_rtl_reset_safe
 #print axioms async_fifo_rtl_no_overflow_when_full

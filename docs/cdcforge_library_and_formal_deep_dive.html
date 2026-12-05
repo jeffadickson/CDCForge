@@ -262,16 +262,16 @@
       </div>
       <h1>CDCForge — Library Schematics, Examples &amp; Dual-Formal Verification Deep Dive</h1>
       <p class="hero-sub">
-        Complete engineering guide to all 8 Clock Domain Crossing primitives, their mathematical foundation, concrete SystemVerilog &amp; <code>.vfc</code>/<code>.cameo</code> contracts, universal pure-kernel Lean 4 proofs, and how <strong>VeloFormal</strong> + <strong>Lean 4 (<code>vf-lean</code>)</strong> verify the exact same RTL from two complementary angles.
+        Complete engineering guide to all 9 Clock Domain Crossing &amp; Coordinated Reset primitives, their mathematical foundation, concrete SystemVerilog &amp; <code>.vfc</code>/<code>.cameo</code> contracts, universal pure-kernel Lean 4 proofs, and how <strong>VeloFormal</strong> + <strong>Lean 4 (<code>vf-lean</code>)</strong> verify the exact same RTL from two complementary angles.
       </p>
     </div>
     <div class="stat-grid">
       <div class="stat-box">
-        <div class="stat-num" style="color:var(--primary)">8</div>
+        <div class="stat-num" style="color:var(--primary)">9</div>
         <div class="stat-lbl">RTL Primitives</div>
       </div>
       <div class="stat-box">
-        <div class="stat-num" style="color:var(--success)">11</div>
+        <div class="stat-num" style="color:var(--success)">14</div>
         <div class="stat-lbl">Lean Modules</div>
       </div>
       <div class="stat-box">
@@ -289,7 +289,7 @@
   <div class="nav-bar">
     <nav class="nav-tabs" role="tablist">
       <button class="nav-btn" role="tab" aria-selected="true" data-main-tab="tab-arch">1. Dual Verification Architecture</button>
-      <button class="nav-btn" role="tab" aria-selected="false" data-main-tab="tab-core">2. Primitives 1–4: Sync, Reset, Pulse &amp; Gray</button>
+      <button class="nav-btn" role="tab" aria-selected="false" data-main-tab="tab-core">2. Primitives 1–4 &amp; 9: Sync, Resets, Pulse &amp; Gray</button>
       <button class="nav-btn" role="tab" aria-selected="false" data-main-tab="tab-data">3. Primitives 5–8: MCP, Mailbox, FIFO &amp; Skid</button>
       <button class="nav-btn" role="tab" aria-selected="false" data-main-tab="tab-slec">4. Vendor SLEC, Negative Tests &amp; CLI</button>
     </nav>
@@ -303,6 +303,7 @@
     <a class="pill-link" data-jump="tab-core:mod-transition">Transition.lean</a>
     <a class="pill-link" data-jump="tab-core:mod-sync">1. sync_ff</a>
     <a class="pill-link" data-jump="tab-core:mod-reset">2. reset_sync</a>
+    <a class="pill-link" data-jump="tab-core:mod-dual-reset">9. dual_reset_sync</a>
     <a class="pill-link" data-jump="tab-core:mod-pulse">3. pulse_sync</a>
     <a class="pill-link" data-jump="tab-core:mod-gray">4. gray_sync</a>
     <a class="pill-link" data-jump="tab-data:mod-mcp">5. mcp_reg</a>
@@ -490,9 +491,15 @@
         </table>
       </div>
 
-      <div class="callout warn">
-        <strong>Design Boundary Note — <code>EFF_STAGES</code> in <code>rtl/cdcforge_sync_ff.sv</code>:</strong>
-        While the Lean 4 mathematical proofs in <code>SyncFF.lean</code> and downstream modules hold universally for <strong>all <code>stages ≥ 2</code></strong>, the SystemVerilog module <code>rtl/cdcforge_sync_ff.sv</code> explicitly instantiates named flip-flops <code>sync_s0</code>, <code>sync_s1</code>, and (when <code>EFF_STAGES ≥ 3</code>) <code>sync_s2</code> across all 7 vendor branches so SDC/XDC/LDC wildcards match predictably. In <code>SyncFF.lean</code> and <code>RtlBridge.lean</code>, this concrete SV instantiation window is explicitly documented by <code>RtlSupportedStages stages := stages = 2 ∨ stages = 3</code> (proved as <code>sync_ff_rtl_supported_stages</code>).
+      <div class="callout success">
+        <strong>Arbitrary Synchronizer Depth — <code>STAGES ≥ 2</code> Supported in RTL &amp; Proved:</strong>
+        <code>rtl/cdcforge_sync_ff.sv</code> instantiates explicit named registers <code>sync_s0</code>, <code>sync_s1</code>, <code>sync_s2</code> (when <code>EFF_STAGES ≥ 3</code>), and <code>gen_tail.gen_stage[g].sync_sx</code> (when <code>EFF_STAGES ≥ 4</code>) across all 7 vendor branches, supporting arbitrary <code>STAGES ≥ 2</code> (captured by <code>RtlSupportedStages stages := stages ≥ 2</code> in <code>SyncFF.lean</code>) and verified at <code>STAGES = 4</code> via <code>contracts/cdcforge_sync_ff_4s.vfc</code>, 6-way vendor SLEC, <code>SyncFF4Rtl.lean</code>, and <code>sync_ff4_rtl_not_3cycle_capped</code> in <code>RtlBridge.lean</code>.
+      </div>
+      <div class="callout accent">
+        <strong>Two Reset Architectures Supported (<code>COORD_RST = 0</code> vs <code>COORD_RST = 1</code>, HRS <code>CDC-RDC-003</code>):</strong>
+        All 6 dual-clock primitives expose <code>parameter bit COORD_RST = 1'b0</code>:
+        <strong>(1) Lightweight Mode (<code>COORD_RST = 0</code>, default)</strong> assumes resets share a common root trigger synchronized per clock domain (asymmetric release is proved safe, whereas unilateral single-domain reset breaks handshake/FIFO invariants, proved by <code>mcp_unilateral_reset_hazard</code> and <code>unilateral_reset_breaks_invariant</code>);
+        <strong>(2) Coordinated Mode (<code>COORD_RST = 1</code>)</strong> embeds <code>cdcforge_dual_reset_sync</code> so asserting <em>either</em> reset immediately resets both clock domains and holds launch/backpressure busy until both domains finish releasing (proved in <code>DualResetSync.lean</code>, <code>cdcforge_dual_reset_sync.vfc</code>, <code>cdcforge_mcp_reg_coord.vfc</code>, and <code>cdcforge_async_fifo_coord.vfc</code>).
       </div>
     </article>
   </section>
@@ -584,9 +591,9 @@ theorem bus_skew_two_step_gray_counterexample :
       </div>
 
       <div class="meta-strip">
-        <div class="meta-kv"><span>Params:</span> <code>WIDTH=1, STAGES=2 (EFF 2..3), INIT_VAL='0, VENDOR="GENERIC"</code></div>
-        <div class="meta-kv"><span>VeloFormal:</span> <code>2-cycle operation + vacuity + 6-way SLEC</code></div>
-        <div class="meta-kv"><span>Lean 4:</span> <code>∀ w, stages ≥ 2 + RtlSupportedStages</code></div>
+        <div class="meta-kv"><span>Params:</span> <code>WIDTH=1, STAGES=2 (all ≥2 supported), INIT_VAL='0, VENDOR="GENERIC"</code></div>
+        <div class="meta-kv"><span>VeloFormal:</span> <code>2-cycle &amp; 4-cycle contracts + vacuity + 6-way SLEC</code></div>
+        <div class="meta-kv"><span>Lean 4:</span> <code>∀ w, stages ≥ 2 + SyncFF4Rtl (RtlBridge.lean)</code></div>
       </div>
 
       <div class="svg-frame">
@@ -629,9 +636,9 @@ theorem bus_skew_two_step_gray_counterexample :
           <!-- Stage 2 FF -->
           <rect x="640" y="70" width="126" height="68" rx="6" fill="#162238" stroke="#a78bfa" stroke-width="1.8" stroke-dasharray="4 2"/>
           <polygon points="640,118 652,124 640,130" fill="#34d399"/>
-          <text x="703" y="92" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">sync_s2</text>
-          <text x="703" y="109" text-anchor="middle" fill="#e2e8f0" font-size="10">RTG4/RTAX</text>
-          <text x="703" y="123" text-anchor="middle" fill="#94a3b8" font-size="10">&gt;125 MHz</text>
+          <text x="703" y="92" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">sync_s2..N</text>
+          <text x="703" y="109" text-anchor="middle" fill="#e2e8f0" font-size="10">RTG4/RTAX (s2)</text>
+          <text x="703" y="123" text-anchor="middle" fill="#94a3b8" font-size="10">+ gen_stage[g]</text>
 
           <!-- q_sync out -->
           <line x1="766" y1="100" x2="858" y2="100" stroke="#34d399" stroke-width="2.4" marker-end="url(#arr-em)"/>
@@ -658,7 +665,7 @@ theorem bus_skew_two_step_gray_counterexample :
         </div>
         <div class="code-body active" data-cbody="sv"><pre>cdcforge_sync_ff #(
     .WIDTH    (1),
-    .STAGES   (3),         // EFF_STAGES clamps STAGES&lt;2 to 2; RTL wires 2 or 3 named FFs
+    .STAGES   (3),         // EFF_STAGES clamps STAGES&lt;2 to 2; all STAGES ≥ 2 supported!
     .INIT_VAL (1'b0),
     .VENDOR   ("RTG4")     // XILINX | ACTEL | RTG4 | RTAX | LATTICE | GOWIN | GENERIC
 ) u_flag_sync (
@@ -679,9 +686,11 @@ theorem bus_skew_two_step_gray_counterexample :
     }
     cover reaches_high: q_sync == 1;
 }</pre></div>
-        <div class="code-body" data-cbody="lean"><pre>-- SyncFF.lean (∀ w : Nat, ∀ stages ≥ 2) &amp; RtlBridge.lean:
-def RtlSupportedStages (stages : Nat) : Prop := stages = 2 ∨ stages = 3
-theorem sync_ff_rtl_supported_stages : RtlSupportedStages 2 ∧ RtlSupportedStages 3
+        <div class="code-body" data-cbody="lean"><pre>-- SyncFF.lean (∀ w : Nat, ∀ stages ≥ 2) &amp; RtlBridge.lean (including SyncFF4Rtl):
+def RtlSupportedStages (stages : Nat) : Prop := stages ≥ 2
+theorem sync_ff_rtl_supported_stages : ∀ n : Nat, n ≥ 2 → RtlSupportedStages n
+theorem sync_ff4_rtl_exact_4cycle_latency : ... → s₄.gen_generic_gen_s2_gen_tail_gen_stage_3__sync_sx = v
+theorem sync_ff4_rtl_not_3cycle_capped : ... → s₃...._sync_sx = 0#1 ∧ s₄...._sync_sx = 1#1
 
 theorem sync_async_reset_immediate (hst : stages ≥ 2) (initVal : BitVec w) :
     s₂.qSync hst = initVal ∧ ∀ k : Fin stages, s₂.regs k = initVal
@@ -797,6 +806,107 @@ theorem no_premature_release (k &lt; stages) :
     (s₀.arstN = true ∧ ∀ idx, s₀.regs idx = false) → ResetDstTicks hst k s₀ s₁ → s₁.srstN hst = false
 theorem clean_release_bounded :
     ResetSyncInv s₀ → s₀.arstN = true → ResetDstTicks hst (stages + 1) s₀ s₁ → s₁.srstN hst = true</pre></div>
+      </div>
+    </article>
+
+    <!-- 9. cdcforge_dual_reset_sync -->
+    <article class="card" id="mod-dual-reset">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>9. <code>cdcforge_dual_reset_sync</code> — Coordinated Dual-Domain Reset Bridge (<code>COORD_RST = 1</code> Engine)</h3>
+          <p class="sub">Eliminates unilateral single-domain reset hazards across any dual-clock CDC primitive. Combines <code>comb_arst_n = src_arst_n &amp; dst_arst_n</code> into twin <code>cdcforge_reset_sync</code> chains plus cross-domain release handshakes generating <code>src_rst_busy</code> and <code>dst_rst_busy</code>.</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">CDC-RDC-003 · Both Modes</span>
+          <span class="badge success">DualResetSync.lean · RtlBridge.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>STAGES=2, VENDOR="GENERIC"</code></div>
+        <div class="meta-kv"><span>Ports:</span> <code>src_arst_n / src_srst_n / src_rst_busy</code> &amp; <code>dst_arst_n / dst_srst_n / dst_rst_busy</code></div>
+        <div class="meta-kv"><span>Used By:</span> <code>COORD_RST = 1 on all 6 dual-clock primitives</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 230" xmlns="http://www.w3.org/2000/svg">
+          <!-- Input AND gate -->
+          <rect x="20" y="76" width="132" height="66" rx="8" fill="#162238" stroke="#f87171" stroke-width="1.8"/>
+          <text x="86" y="99" text-anchor="middle" fill="#f87171" font-size="11" font-weight="700">comb_arst_n</text>
+          <text x="86" y="117" text-anchor="middle" fill="#e2e8f0" font-size="10">src_arst_n &amp;</text>
+          <text x="86" y="132" text-anchor="middle" fill="#e2e8f0" font-size="10">dst_arst_n</text>
+
+          <!-- Forks to src & dst reset bridges -->
+          <path d="M 152 96 L 210 96 L 210 64 L 254 64" fill="none" stroke="#f87171" stroke-width="2" marker-end="url(#arr-amb)"/>
+          <path d="M 152 124 L 210 124 L 210 162 L 254 162" fill="none" stroke="#f87171" stroke-width="2" marker-end="url(#arr-amb)"/>
+
+          <!-- u_src_rst -->
+          <rect x="260" y="34" width="170" height="58" rx="8" fill="#162238" stroke="#38bdf8" stroke-width="1.8"/>
+          <text x="345" y="56" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">u_src_rst (src_clk)</text>
+          <text x="345" y="74" text-anchor="middle" fill="#e2e8f0" font-size="10">cdcforge_reset_sync</text>
+          <line x1="430" y1="63" x2="540" y2="63" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)"/>
+          <text x="485" y="52" text-anchor="middle" fill="#38bdf8" font-size="10.5">src_srst_n</text>
+
+          <!-- u_dst_rst -->
+          <rect x="260" y="132" width="170" height="58" rx="8" fill="#162238" stroke="#34d399" stroke-width="1.8"/>
+          <text x="345" y="154" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">u_dst_rst (dst_clk)</text>
+          <text x="345" y="172" text-anchor="middle" fill="#e2e8f0" font-size="10">cdcforge_reset_sync</text>
+          <line x1="430" y1="161" x2="540" y2="161" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)"/>
+          <text x="485" y="150" text-anchor="middle" fill="#34d399" font-size="10.5">dst_srst_n</text>
+
+          <!-- Cross release syncs & busy -->
+          <rect x="546" y="34" width="170" height="58" rx="8" fill="#111b2e" stroke="#a78bfa" stroke-width="1.6"/>
+          <text x="631" y="56" text-anchor="middle" fill="#a78bfa" font-size="11" font-weight="700">u_dst2src_rst</text>
+          <text x="631" y="74" text-anchor="middle" fill="#e2e8f0" font-size="9.5">sync(dst_srst_n) in src</text>
+          <line x1="716" y1="63" x2="774" y2="63" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-amb)"/>
+          <text x="822" y="67" text-anchor="middle" fill="#fbbf24" font-size="10.5" font-weight="700">src_rst_busy</text>
+
+          <rect x="546" y="132" width="170" height="58" rx="8" fill="#111b2e" stroke="#a78bfa" stroke-width="1.6"/>
+          <text x="631" y="154" text-anchor="middle" fill="#a78bfa" font-size="11" font-weight="700">u_src2dst_rst</text>
+          <text x="631" y="172" text-anchor="middle" fill="#e2e8f0" font-size="9.5">sync(src_srst_n) in dst</text>
+          <line x1="716" y1="161" x2="774" y2="161" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-amb)"/>
+          <text x="822" y="165" text-anchor="middle" fill="#fbbf24" font-size="10.5" font-weight="700">dst_rst_busy</text>
+
+          <!-- Crossing arrows between domains -->
+          <path d="M 485 161 L 485 104 L 540 74" fill="none" stroke="#34d399" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-em)"/>
+          <path d="M 485 63 L 485 118 L 540 148" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-sky)"/>
+
+          <rect x="20" y="200" width="840" height="22" rx="5" fill="#0f1829" stroke="#2a3a57"/>
+          <text x="440" y="215" text-anchor="middle" fill="#e2e8f0" font-size="10.2">!src_rst_busy ⇒ (src_srst_n == 1 &amp;&amp; dst_srst_n == 1)  |  Any unilateral reset drops BOTH sides within 0 ns</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog (Both Versions)</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 + RtlBridge</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_dual_reset_sync.sv · contracts/cdcforge_dual_reset_sync.vfc · lean/CDCForge/DualResetSync.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>// Option A: Explicit standalone dual-domain reset bridge:
+cdcforge_dual_reset_sync #(.STAGES(2), .VENDOR("GENERIC")) u_dual_rst (
+    .src_clk(clk_a), .src_arst_n(soft_rst_a_n), .src_srst_n(srst_a_n), .src_rst_busy(busy_a),
+    .dst_clk(clk_b), .dst_arst_n(soft_rst_b_n), .dst_srst_n(srst_b_n), .dst_rst_busy(busy_b)
+);
+
+// Option B: Toggle `COORD_RST` on any of the 6 dual-clock CDC primitives:
+cdcforge_mcp_reg #(.DATA_W(32), .COORD_RST(1)) u_safe_mcp (...);     // unilateral reset safe
+cdcforge_mcp_reg #(.DATA_W(32), .COORD_RST(0)) u_light_mcp (...);    // shared root reset only</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>// Verified across both CdcForgeDualResetSync &amp; CdcForgeMcpRegCoord (NO aligned_dst_rst!):
+contract CdcForgeDualResetSync for cdcforge_dual_reset_sync {
+    clock posedge src_clk;
+    invariant unilateral_src_resets_both: !src_arst_n =&gt; (!src_srst_n &amp;&amp; !dst_srst_n &amp;&amp; src_rst_busy &amp;&amp; dst_rst_busy);
+    invariant unilateral_dst_resets_both: !dst_arst_n =&gt; (!src_srst_n &amp;&amp; !dst_srst_n &amp;&amp; src_rst_busy &amp;&amp; dst_rst_busy);
+    invariant no_premature_release:       prev(!src_arst_n || !dst_arst_n) =&gt; (!src_srst_n &amp;&amp; !dst_srst_n);
+    invariant busy_clears_only_when_released: (!src_rst_busy =&gt; src_srst_n) &amp;&amp; (!dst_rst_busy =&gt; dst_srst_n);
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- DualResetSync.lean (∀ stages ≥ 2) &amp; RtlBridge.lean:
+theorem unilateral_src_assert_resets_both : s₂.srcSrstN hst = false ∧ s₂.dstSrstN hst = false ∧ s₂.srcRstBusy hst = true
+theorem unilateral_dst_assert_resets_both : s₂.srcSrstN hst = false ∧ s₂.dstSrstN hst = false ∧ s₂.dstRstBusy hst = true
+theorem src_not_busy_implies_both_released : DualResetInv hst s → s.srcRstBusy hst = false → s.srcSrstN hst = true ∧ s.dstSrstN hst = true
+theorem dual_reset_rtl_busy_gates_release  : ...  -- proved directly on generated DualResetSyncRtl.next</pre></div>
       </div>
     </article>
 
@@ -1509,6 +1619,9 @@ veloformal cdc rtl/cdcforge_sync_ff.sv rtl/cdcforge_skid_buffer.sv --top cdcforg
 veloformal audit rtl/cdcforge_sync_ff.sv rtl/cdcforge_gray_sync.sv \
     --spec contracts/cdcforge_gray_sync.vfc --top cdcforge_gray_sync --format json
 
+veloformal contract rtl/cdcforge_sync_ff.sv -G STAGES=4 \
+    --spec contracts/cdcforge_sync_ff_4s.vfc --top cdcforge_sync_ff --solver z3 --vacuity
+
 veloformal equiv \
     --gold rtl/cdcforge_sync_ff.sv --gold rtl/cdcforge_vendor_wrappers.sv --gold-top cdcforge_sync_generic_3s \
     --gate rtl/cdcforge_sync_ff.sv --gate rtl/cdcforge_vendor_wrappers.sv --gate-top cdcforge_sync_rtg4 \
@@ -1516,25 +1629,22 @@ veloformal equiv \
 
 # --- Approach B: Pure-Kernel Lean 4 + vf-lean RTL Bridge + Signed .vfcert ---
 cd lean
-lake build
+lake build CDCForge CDCForge.RtlBridge
 lake env lean CDCForge/Audit.lean
 lake env lean CDCForge/RtlBridge.lean
 
 # Emit raw pre-clk2fflogic SV -&gt; Lean 4 model, audit kernel axioms, &amp; verify .vfcert:
 veloformal lean emit rtl/cdcforge_sync_ff.sv rtl/cdcforge_pulse_sync.sv \
-    --top cdcforge_pulse_sync --cameo lean/specs/cdcforge_pulse_sync.cameo \
-    --out lean/CDCForge/Generated/PulseSyncRtl.lean --module CDCForge.Generated.PulseSyncRtl
+    --top cdcforge_pulse_sync --spec lean/specs/cdcforge_pulse_sync.cameo \
+    --out lean/CDCForge/Generated/PulseSyncRtl.lean --module-name CDCForge.Generated.PulseSyncRtl
 
 veloformal lean check rtl/cdcforge_sync_ff.sv rtl/cdcforge_pulse_sync.sv \
-    --top cdcforge_pulse_sync --cameo lean/specs/cdcforge_pulse_sync.cameo \
-    --lean-dir lean --lean-module CDCForge \
-    --emit-cert lean/specs/cdcforge_pulse_sync.vfcert --cert-key-hex 00112233445566778899aabbccddeeff
+    --top cdcforge_pulse_sync --spec lean/specs/cdcforge_pulse_sync.cameo \
+    --lake-dir lean --import CDCForge \
+    --emit-cert lean/specs/cdcforge_pulse_sync.vfcert
 
-veloformal verify-cert lean/specs/cdcforge_pulse_sync.vfcert \
-    --cert-key-hex 00112233445566778899aabbccddeeff
-
-veloformal lean verify-cert lean/specs/cdcforge_pulse_sync.vfcert \
-    --lean-dir lean --cert-key-hex 00112233445566778899aabbccddeeff</pre>
+veloformal verify-cert lean/specs/cdcforge_pulse_sync.vfcert
+veloformal lean verify-cert lean/specs/cdcforge_pulse_sync.vfcert --lake-dir lean</pre>
       </div>
     </article>
 

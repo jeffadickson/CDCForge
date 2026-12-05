@@ -12,9 +12,10 @@
 //       * Strict AXI-Stream / ready-valid stability under backpressure
 // =============================================================================
 module cdcforge_skid_buffer #(
-    parameter int    DATA_W = 16,
-    parameter int    STAGES = 2,
-    parameter string VENDOR = "GENERIC"
+    parameter int    DATA_W    = 16,
+    parameter int    STAGES    = 2,
+    parameter string VENDOR    = "GENERIC",
+    parameter bit    COORD_RST = 1'b0
 ) (
     input  logic              src_clk,
     input  logic              src_rst_n,
@@ -28,6 +29,11 @@ module cdcforge_skid_buffer #(
     input  logic              dst_ready,
     output logic [DATA_W-1:0] dst_data
 );
+    logic              int_src_rst_n;
+    logic              int_dst_rst_n;
+    logic              src_rst_busy_i;
+    logic              dst_rst_busy_i;
+
     logic [DATA_W-1:0] slot [0:1];
 
     logic [1:0] wbin, wbin_next;
@@ -41,6 +47,29 @@ module cdcforge_skid_buffer #(
     logic       rempty, rempty_val;
 
     logic       winc, rinc;
+
+    generate
+        if (COORD_RST) begin : gen_coord_rst
+            cdcforge_dual_reset_sync #(
+                .STAGES (STAGES),
+                .VENDOR (VENDOR)
+            ) u_coord_rst (
+                .src_clk      (src_clk),
+                .src_arst_n   (src_rst_n),
+                .src_srst_n   (int_src_rst_n),
+                .src_rst_busy (src_rst_busy_i),
+                .dst_clk      (dst_clk),
+                .dst_arst_n   (dst_rst_n),
+                .dst_srst_n   (int_dst_rst_n),
+                .dst_rst_busy (dst_rst_busy_i)
+            );
+        end else begin : gen_direct_rst
+            assign int_src_rst_n  = src_rst_n;
+            assign int_dst_rst_n  = dst_rst_n;
+            assign src_rst_busy_i = 1'b0;
+            assign dst_rst_busy_i = 1'b0;
+        end
+    endgenerate
 
     assign src_ready = ~wfull;
     assign winc      = src_valid && src_ready;
@@ -71,11 +100,15 @@ module cdcforge_skid_buffer #(
     assign wgray_next = {wbin_next[1], wbin_next[1] ^ wbin_next[0]};
     assign wfull_val  = (wgray_next == ~wq2_rptr);
 
-    always_ff @(posedge src_clk or negedge src_rst_n) begin
-        if (!src_rst_n) begin
+    always_ff @(posedge src_clk or negedge int_src_rst_n) begin
+        if (!int_src_rst_n) begin
             wbin  <= 2'b00;
             wptr  <= 2'b00;
             wfull <= 1'b1; // Backpressure upstream (src_ready=0) during reset
+        end else if (COORD_RST && src_rst_busy_i) begin
+            wbin  <= 2'b00;
+            wptr  <= 2'b00;
+            wfull <= 1'b1;
         end else begin
             wbin  <= wbin_next;
             wptr  <= wgray_next;
@@ -88,13 +121,18 @@ module cdcforge_skid_buffer #(
     assign rgray_next = {rbin_next[1], rbin_next[1] ^ rbin_next[0]};
     assign rempty_val = (rgray_next == rq2_wptr);
 
-    always_ff @(posedge dst_clk or negedge dst_rst_n) begin
-        if (!dst_rst_n) begin
+    always_ff @(posedge dst_clk or negedge int_dst_rst_n) begin
+        if (!int_dst_rst_n) begin
             rbin      <= 2'b00;
             rptr      <= 2'b00;
             rempty    <= 1'b1;
             dst_valid <= 1'b0;
             dst_data  <= '0;
+        end else if (COORD_RST && dst_rst_busy_i) begin
+            rbin      <= 2'b00;
+            rptr      <= 2'b00;
+            rempty    <= 1'b1;
+            dst_valid <= 1'b0;
         end else begin
             rbin   <= rbin_next;
             rptr   <= rgray_next;
@@ -116,7 +154,7 @@ module cdcforge_skid_buffer #(
         .VENDOR   (VENDOR)
     ) u_sync_w2r (
         .dst_clk   (dst_clk),
-        .dst_rst_n (dst_rst_n),
+        .dst_rst_n (int_dst_rst_n),
         .d_async   (wptr),
         .q_sync    (rq2_wptr)
     );
@@ -128,7 +166,7 @@ module cdcforge_skid_buffer #(
         .VENDOR   (VENDOR)
     ) u_sync_r2w (
         .dst_clk   (src_clk),
-        .dst_rst_n (src_rst_n),
+        .dst_rst_n (int_src_rst_n),
         .d_async   (rptr),
         .q_sync    (wq2_rptr)
     );

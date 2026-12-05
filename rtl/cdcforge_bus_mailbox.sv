@@ -12,9 +12,10 @@
 //     back to `src_clk`, releasing `src_ready` for the next bus message.
 // =============================================================================
 module cdcforge_bus_mailbox #(
-    parameter int    DATA_W = 32,
-    parameter int    STAGES = 2,
-    parameter string VENDOR = "GENERIC"
+    parameter int    DATA_W    = 32,
+    parameter int    STAGES    = 2,
+    parameter string VENDOR    = "GENERIC",
+    parameter bit    COORD_RST = 1'b0
 ) (
     input  logic              src_clk,
     input  logic              src_rst_n,
@@ -28,6 +29,11 @@ module cdcforge_bus_mailbox #(
     input  logic              dst_ready,
     output logic [DATA_W-1:0] dst_data
 );
+    logic              int_src_rst_n;
+    logic              int_dst_rst_n;
+    logic              src_rst_busy_i;
+    logic              dst_rst_busy_i;
+
     logic [DATA_W-1:0] msg_reg;
     logic              src_req_tog;
     logic              src_ack_sync;
@@ -36,8 +42,31 @@ module cdcforge_bus_mailbox #(
     logic              dst_ack_tog;
     logic              dst_pending;
 
-    // Gate src_ready with src_rst_n so AXI-Stream masters see backpressure during reset
-    assign src_ready = src_rst_n && ~(src_req_tog ^ src_ack_sync);
+    generate
+        if (COORD_RST) begin : gen_coord_rst
+            cdcforge_dual_reset_sync #(
+                .STAGES (STAGES),
+                .VENDOR (VENDOR)
+            ) u_coord_rst (
+                .src_clk      (src_clk),
+                .src_arst_n   (src_rst_n),
+                .src_srst_n   (int_src_rst_n),
+                .src_rst_busy (src_rst_busy_i),
+                .dst_clk      (dst_clk),
+                .dst_arst_n   (dst_rst_n),
+                .dst_srst_n   (int_dst_rst_n),
+                .dst_rst_busy (dst_rst_busy_i)
+            );
+            assign src_ready = int_src_rst_n && !src_rst_busy_i && ~(src_req_tog ^ src_ack_sync);
+        end else begin : gen_direct_rst
+            assign int_src_rst_n  = src_rst_n;
+            assign int_dst_rst_n  = dst_rst_n;
+            assign src_rst_busy_i = 1'b0;
+            assign dst_rst_busy_i = 1'b0;
+            // Gate src_ready with src_rst_n so AXI-Stream masters see backpressure during reset
+            assign src_ready      = src_rst_n && ~(src_req_tog ^ src_ack_sync);
+        end
+    endgenerate
 
 `ifdef FORMAL
     initial begin
@@ -49,8 +78,8 @@ module cdcforge_bus_mailbox #(
     end
 `endif
 
-    always_ff @(posedge src_clk or negedge src_rst_n) begin
-        if (!src_rst_n) begin
+    always_ff @(posedge src_clk or negedge int_src_rst_n) begin
+        if (!int_src_rst_n) begin
             src_req_tog <= 1'b0;
         end else if (src_valid && src_ready) begin
             src_req_tog <= ~src_req_tog;
@@ -73,7 +102,7 @@ module cdcforge_bus_mailbox #(
         .VENDOR   (VENDOR)
     ) u_req_sync (
         .dst_clk   (dst_clk),
-        .dst_rst_n (dst_rst_n),
+        .dst_rst_n (int_dst_rst_n),
         .d_async   (src_req_tog),
         .q_sync    (dst_req_sync)
     );
@@ -86,8 +115,8 @@ module cdcforge_bus_mailbox #(
     //   - Hold `dst_valid` and `dst_data` stable until `dst_ready` is asserted.
     //   - On `dst_valid && dst_ready`, clear `dst_valid` and toggle `dst_ack_tog`
     //     so source knows `msg_reg` is free for the next transaction.
-    always_ff @(posedge dst_clk or negedge dst_rst_n) begin
-        if (!dst_rst_n) begin
+    always_ff @(posedge dst_clk or negedge int_dst_rst_n) begin
+        if (!int_dst_rst_n) begin
             dst_valid   <= 1'b0;
             dst_data    <= '0;
             dst_ack_tog <= 1'b0;
@@ -110,7 +139,7 @@ module cdcforge_bus_mailbox #(
         .VENDOR   (VENDOR)
     ) u_ack_sync (
         .dst_clk   (src_clk),
-        .dst_rst_n (src_rst_n),
+        .dst_rst_n (int_src_rst_n),
         .d_async   (dst_ack_tog),
         .q_sync    (src_ack_sync)
     );

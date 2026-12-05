@@ -10,10 +10,11 @@
 //     Lattice, Gowin) and vendor-attributed `cdcforge_sync_ff` pointer chains.
 // =============================================================================
 module cdcforge_async_fifo #(
-    parameter int    DATA_W = 8,
-    parameter int    ADDR_W = 3,  // Depth = 2^ADDR_W (min 2)
-    parameter int    STAGES = 2,
-    parameter string VENDOR = "GENERIC"
+    parameter int    DATA_W    = 8,
+    parameter int    ADDR_W    = 3,  // Depth = 2^ADDR_W (min 2)
+    parameter int    STAGES    = 2,
+    parameter string VENDOR    = "GENERIC",
+    parameter bit    COORD_RST = 1'b0
 ) (
     // Write clock domain
     input  logic              wclk,
@@ -31,6 +32,11 @@ module cdcforge_async_fifo #(
 );
     localparam int DEPTH = 1 << ADDR_W;
 
+    logic              int_wrst_n;
+    logic              int_rrst_n;
+    logic              wrst_busy_i;
+    logic              rrst_busy_i;
+
     logic [ADDR_W:0] wbin, wbin_next;
     logic [ADDR_W:0] wptr, wgray_next;
     logic [ADDR_W:0] wq2_rptr;
@@ -43,6 +49,29 @@ module cdcforge_async_fifo #(
 
     logic [ADDR_W-1:0] waddr;
     logic [ADDR_W-1:0] raddr;
+
+    generate
+        if (COORD_RST) begin : gen_coord_rst
+            cdcforge_dual_reset_sync #(
+                .STAGES (STAGES),
+                .VENDOR (VENDOR)
+            ) u_coord_rst (
+                .src_clk      (wclk),
+                .src_arst_n   (wrst_n),
+                .src_srst_n   (int_wrst_n),
+                .src_rst_busy (wrst_busy_i),
+                .dst_clk      (rclk),
+                .dst_arst_n   (rrst_n),
+                .dst_srst_n   (int_rrst_n),
+                .dst_rst_busy (rrst_busy_i)
+            );
+        end else begin : gen_direct_rst
+            assign int_wrst_n  = wrst_n;
+            assign int_rrst_n  = rrst_n;
+            assign wrst_busy_i = 1'b0;
+            assign rrst_busy_i = 1'b0;
+        end
+    endgenerate
 
     // Dual-port FIFO storage (distributed/LUTRAM on SRAM FPGAs; registers on RTG4/RTAX)
     (* ram_style = "distributed", syn_ramstyle = "registers" *)
@@ -82,11 +111,15 @@ module cdcforge_async_fifo #(
         end
     endgenerate
 
-    always_ff @(posedge wclk or negedge wrst_n) begin
-        if (!wrst_n) begin
+    always_ff @(posedge wclk or negedge int_wrst_n) begin
+        if (!int_wrst_n) begin
             wbin  <= '0;
             wptr  <= '0;
             wfull <= 1'b1; // Backpressure upstream during reset
+        end else if (COORD_RST && wrst_busy_i) begin
+            wbin  <= '0;
+            wptr  <= '0;
+            wfull <= 1'b1;
         end else begin
             wbin  <= wbin_next;
             wptr  <= wgray_next;
@@ -99,8 +132,12 @@ module cdcforge_async_fifo #(
     assign rgray_next = (rbin_next >> 1) ^ rbin_next;
     assign rempty_val = (rgray_next == rq2_wptr);
 
-    always_ff @(posedge rclk or negedge rrst_n) begin
-        if (!rrst_n) begin
+    always_ff @(posedge rclk or negedge int_rrst_n) begin
+        if (!int_rrst_n) begin
+            rbin   <= '0;
+            rptr   <= '0;
+            rempty <= 1'b1;
+        end else if (COORD_RST && rrst_busy_i) begin
             rbin   <= '0;
             rptr   <= '0;
             rempty <= 1'b1;
@@ -119,7 +156,7 @@ module cdcforge_async_fifo #(
         .VENDOR   (VENDOR)
     ) u_sync_w2r (
         .dst_clk   (rclk),
-        .dst_rst_n (rrst_n),
+        .dst_rst_n (int_rrst_n),
         .d_async   (wptr),
         .q_sync    (rq2_wptr)
     );
@@ -132,7 +169,7 @@ module cdcforge_async_fifo #(
         .VENDOR   (VENDOR)
     ) u_sync_r2w (
         .dst_clk   (wclk),
-        .dst_rst_n (wrst_n),
+        .dst_rst_n (int_wrst_n),
         .d_async   (rptr),
         .q_sync    (wq2_rptr)
     );

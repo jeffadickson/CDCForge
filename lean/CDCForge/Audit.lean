@@ -37,6 +37,14 @@ import CDCForge
 #print axioms CDCForge.no_premature_release
 #print axioms CDCForge.clean_release_bounded
 
+-- DualResetSync
+#print axioms CDCForge.dual_reset_inv_preserved
+#print axioms CDCForge.unilateral_src_assert_resets_both
+#print axioms CDCForge.unilateral_dst_assert_resets_both
+#print axioms CDCForge.dual_reset_no_premature_release
+#print axioms CDCForge.src_not_busy_implies_both_released
+#print axioms CDCForge.dst_not_busy_implies_both_released
+
 -- PulseSync
 #print axioms CDCForge.pulse_sync_inv_preserved
 #print axioms CDCForge.pulse_conservation

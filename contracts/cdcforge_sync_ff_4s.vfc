@@ -1,0 +1,18 @@
+// CDCForge Formal Contract: 4-Stage Bit/Vector Synchronizer (`STAGES = 4`)
+// Proves exact 4-cycle pipeline propagation (not capped at 3).
+contract CdcForgeSyncFf4s for cdcforge_sync_ff {
+    clock posedge dst_clk;
+    reset when !dst_rst_n;
+
+    operation capture_high when d_async == 1 {
+        ensure propagates_4ff after 4 cycles:
+            q_sync == 1;
+    }
+
+    operation capture_low when d_async == 0 {
+        ensure propagates_4ff_low after 4 cycles:
+            q_sync == 0;
+    }
+
+    cover reaches_high: q_sync == 1;
+}

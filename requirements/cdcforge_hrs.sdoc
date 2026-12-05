@@ -155,6 +155,31 @@ RELATIONS:
 - TYPE: File
   VALUE: rtl/cdcforge_skid_buffer.sv
 
+[REQUIREMENT]
+UID: CDC-RDC-003
+STATUS: Approved
+VERIFICATION: Formal (VeloFormal + Lean 4 Pure-Kernel)
+TITLE: Coordinated Dual-Domain Reset &amp; Unilateral-Reset Protection (`COORD_RST` / `cdcforge_dual_reset_sync`)
+STATEMENT: >>>
+CDCForge dual-clock primitives SHALL provide two selectable reset architectures via `parameter bit COORD_RST`:
+(a) Lightweight Mode (`COORD_RST = 0`, default): external resets `src_rst_n`/`wrst_n` and `dst_rst_n`/`rrst_n` SHALL originate from a shared root reset source synchronized per clock domain (`cdcforge_reset_sync`), forbidding unilateral single-domain reset while the peer clock runs cleanly (`mcp_unilateral_reset_hazard`, `unilateral_reset_breaks_invariant`).
+(b) Coordinated Mode (`COORD_RST = 1`) / `cdcforge_dual_reset_sync`: independent asynchronous resets SHALL be AND-combined (`comb_arst_n = src_arst_n & dst_arst_n`) into dual `cdcforge_reset_sync` bridges with cross-domain `*_rst_busy` release handshake synchronizers gating upstream launch (`src_ready`, `src_busy`, `wfull`, `rempty`, `src_inc`) until both domains have exited reset cleanly.
+<<<
+RATIONALE: >>>
+Unilateral single-domain reset during active operation snaps `src_toggle`/`wptr` while the peer domain still holds prior state, fabricating spurious pulses, phantom stale-payload captures, or multi-bit Gray jumps across the CDC boundary. Coordinated mode eliminates unilateral reset hazards in hardware at the cost of a small dual reset bridge (`DualResetSync.lean`, `contracts/cdcforge_dual_reset_sync.vfc`, `contracts/cdcforge_mcp_reg_coord.vfc`, `contracts/cdcforge_async_fifo_coord.vfc`).
+<<<
+RELATIONS:
+- TYPE: File
+  VALUE: rtl/cdcforge_dual_reset_sync.sv
+- TYPE: File
+  VALUE: contracts/cdcforge_dual_reset_sync.vfc
+- TYPE: File
+  VALUE: contracts/cdcforge_mcp_reg_coord.vfc
+- TYPE: File
+  VALUE: contracts/cdcforge_async_fifo_coord.vfc
+- TYPE: File
+  VALUE: lean/CDCForge/DualResetSync.lean
+
 [/SECTION]
 
 [SECTION]

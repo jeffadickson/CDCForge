@@ -11,8 +11,9 @@
 //      launched until the destination has safely observed the first toggle.
 // =============================================================================
 module cdcforge_pulse_sync #(
-    parameter int    STAGES = 2,
-    parameter string VENDOR = "GENERIC"
+    parameter int    STAGES    = 2,
+    parameter string VENDOR    = "GENERIC",
+    parameter bit    COORD_RST = 1'b0
 ) (
     input  logic src_clk,
     input  logic src_rst_n,
@@ -23,15 +24,43 @@ module cdcforge_pulse_sync #(
     input  logic dst_rst_n,
     output logic dst_pulse
 );
+    logic int_src_rst_n;
+    logic int_dst_rst_n;
+    logic src_rst_busy_i;
+    logic dst_rst_busy_i;
+
     logic src_toggle;
     logic src_ack_sync;
     logic dst_toggle_sync;
     logic dst_toggle_d;
 
-    assign src_busy = src_toggle ^ src_ack_sync;
+    generate
+        if (COORD_RST) begin : gen_coord_rst
+            cdcforge_dual_reset_sync #(
+                .STAGES (STAGES),
+                .VENDOR (VENDOR)
+            ) u_coord_rst (
+                .src_clk      (src_clk),
+                .src_arst_n   (src_rst_n),
+                .src_srst_n   (int_src_rst_n),
+                .src_rst_busy (src_rst_busy_i),
+                .dst_clk      (dst_clk),
+                .dst_arst_n   (dst_rst_n),
+                .dst_srst_n   (int_dst_rst_n),
+                .dst_rst_busy (dst_rst_busy_i)
+            );
+            assign src_busy = src_rst_busy_i || (src_toggle ^ src_ack_sync);
+        end else begin : gen_direct_rst
+            assign int_src_rst_n  = src_rst_n;
+            assign int_dst_rst_n  = dst_rst_n;
+            assign src_rst_busy_i = 1'b0;
+            assign dst_rst_busy_i = 1'b0;
+            assign src_busy       = src_toggle ^ src_ack_sync;
+        end
+    endgenerate
 
-    always_ff @(posedge src_clk or negedge src_rst_n) begin
-        if (!src_rst_n) begin
+    always_ff @(posedge src_clk or negedge int_src_rst_n) begin
+        if (!int_src_rst_n) begin
             src_toggle <= 1'b0;
         end else if (src_pulse && !src_busy) begin
             src_toggle <= ~src_toggle;
@@ -46,13 +75,13 @@ module cdcforge_pulse_sync #(
         .VENDOR   (VENDOR)
     ) u_fwd_sync (
         .dst_clk   (dst_clk),
-        .dst_rst_n (dst_rst_n),
+        .dst_rst_n (int_dst_rst_n),
         .d_async   (src_toggle),
         .q_sync    (dst_toggle_sync)
     );
 
-    always_ff @(posedge dst_clk or negedge dst_rst_n) begin
-        if (!dst_rst_n) begin
+    always_ff @(posedge dst_clk or negedge int_dst_rst_n) begin
+        if (!int_dst_rst_n) begin
             dst_toggle_d <= 1'b0;
             dst_pulse    <= 1'b0;
         end else begin
@@ -69,7 +98,7 @@ module cdcforge_pulse_sync #(
         .VENDOR   (VENDOR)
     ) u_ack_sync (
         .dst_clk   (src_clk),
-        .dst_rst_n (src_rst_n),
+        .dst_rst_n (int_src_rst_n),
         .d_async   (dst_toggle_sync),
         .q_sync    (src_ack_sync)
     );

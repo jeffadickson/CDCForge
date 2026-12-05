@@ -22,10 +22,12 @@
 //   "GENERIC" : Portable ASIC / standard RTL
 //
 // Stage Naming Convention:
-//   Each stage uses an unambiguously named register vector (`sync_s0`, `sync_s1`,
-//   and `sync_s2` for STAGES >= 3) rather than a 2D unpacked array so SDC/XDC/LDC
-//   wildcards (`*sync_s0*`, `*sync_s1*`, `*sync_s2*`) NEVER collide with bit
-//   indices when WIDTH > 1.
+//   The first three stages use unambiguously named register vectors (`sync_s0`,
+//   `sync_s1`, and `sync_s2` for STAGES >= 3) rather than a 2D unpacked array so
+//   SDC/XDC/LDC wildcards (`*sync_s0*`, `*sync_s1*`, `*sync_s2*`) NEVER collide
+//   with bit indices when WIDTH > 1. When STAGES >= 4, `gen_s2.gen_tail` appends
+//   stages `g = 3 .. EFF_STAGES-1` (`gen_stage[g].sync_sx`) with the exact same
+//   vendor attributes and `tail_bus` inter-stage wiring.
 // =============================================================================
 module cdcforge_sync_ff #(
     parameter int              WIDTH    = 1,
@@ -78,7 +80,27 @@ module cdcforge_sync_ff #(
                     if (!dst_rst_n) sync_s2 <= INIT_VAL;
                     else            sync_s2 <= sync_s1;
                 end
-                assign q_sync = sync_s2;
+                if (EFF_STAGES == 3) begin : gen_out3
+                    assign q_sync = sync_s2;
+                end else begin : gen_tail
+                    wire [(EFF_STAGES-2)*WIDTH-1:0] tail_bus;
+                    assign tail_bus[0 +: WIDTH] = sync_s2;
+                    for (genvar g = 3; g < EFF_STAGES; g = g + 1) begin : gen_stage
+                        (* ASYNC_REG = "TRUE", SHREG_EXTRACT = "NO" *)
+                        logic [WIDTH-1:0] sync_sx;
+
+`ifdef FORMAL
+                        initial sync_sx = INIT_VAL;
+`endif
+
+                        always_ff @(posedge dst_clk or negedge dst_rst_n) begin
+                            if (!dst_rst_n) sync_sx <= INIT_VAL;
+                            else            sync_sx <= tail_bus[(g-3)*WIDTH +: WIDTH];
+                        end
+                        assign tail_bus[(g-2)*WIDTH +: WIDTH] = sync_sx;
+                    end
+                    assign q_sync = tail_bus[(EFF_STAGES-3)*WIDTH +: WIDTH];
+                end
             end else begin : gen_out
                 assign q_sync = sync_s1;
             end
@@ -118,7 +140,27 @@ module cdcforge_sync_ff #(
                     if (!dst_rst_n) sync_s2 <= INIT_VAL;
                     else            sync_s2 <= sync_s1;
                 end
-                assign q_sync = sync_s2;
+                if (EFF_STAGES == 3) begin : gen_out3
+                    assign q_sync = sync_s2;
+                end else begin : gen_tail
+                    wire [(EFF_STAGES-2)*WIDTH-1:0] tail_bus;
+                    assign tail_bus[0 +: WIDTH] = sync_s2;
+                    for (genvar g = 3; g < EFF_STAGES; g = g + 1) begin : gen_stage
+                        (* syn_preserve = 1, syn_srlstyle = "registers" *)
+                        logic [WIDTH-1:0] sync_sx;
+
+`ifdef FORMAL
+                        initial sync_sx = INIT_VAL;
+`endif
+
+                        always_ff @(posedge dst_clk or negedge dst_rst_n) begin
+                            if (!dst_rst_n) sync_sx <= INIT_VAL;
+                            else            sync_sx <= tail_bus[(g-3)*WIDTH +: WIDTH];
+                        end
+                        assign tail_bus[(g-2)*WIDTH +: WIDTH] = sync_sx;
+                    end
+                    assign q_sync = tail_bus[(EFF_STAGES-3)*WIDTH +: WIDTH];
+                end
             end else begin : gen_out
                 assign q_sync = sync_s1;
             end
@@ -161,7 +203,27 @@ module cdcforge_sync_ff #(
                     if (!dst_rst_n) sync_s2 <= INIT_VAL;
                     else            sync_s2 <= sync_s1;
                 end
-                assign q_sync = sync_s2;
+                if (EFF_STAGES == 3) begin : gen_out3
+                    assign q_sync = sync_s2;
+                end else begin : gen_tail
+                    wire [(EFF_STAGES-2)*WIDTH-1:0] tail_bus;
+                    assign tail_bus[0 +: WIDTH] = sync_s2;
+                    for (genvar g = 3; g < EFF_STAGES; g = g + 1) begin : gen_stage
+                        (* syn_preserve = 1, syn_srlstyle = "registers" *)
+                        logic [WIDTH-1:0] sync_sx;
+
+`ifdef FORMAL
+                        initial sync_sx = INIT_VAL;
+`endif
+
+                        always_ff @(posedge dst_clk or negedge dst_rst_n) begin
+                            if (!dst_rst_n) sync_sx <= INIT_VAL;
+                            else            sync_sx <= tail_bus[(g-3)*WIDTH +: WIDTH];
+                        end
+                        assign tail_bus[(g-2)*WIDTH +: WIDTH] = sync_sx;
+                    end
+                    assign q_sync = tail_bus[(EFF_STAGES-3)*WIDTH +: WIDTH];
+                end
             end else begin : gen_out
                 assign q_sync = sync_s1;
             end
@@ -206,7 +268,27 @@ module cdcforge_sync_ff #(
                     if (!dst_rst_n) sync_s2 <= INIT_VAL;
                     else            sync_s2 <= sync_s1;
                 end
-                assign q_sync = sync_s2;
+                if (EFF_STAGES == 3) begin : gen_out3
+                    assign q_sync = sync_s2;
+                end else begin : gen_tail
+                    wire [(EFF_STAGES-2)*WIDTH-1:0] tail_bus;
+                    assign tail_bus[0 +: WIDTH] = sync_s2;
+                    for (genvar g = 3; g < EFF_STAGES; g = g + 1) begin : gen_stage
+                        (* syn_preserve = 1, syn_radhardlevel = "none" *)
+                        logic [WIDTH-1:0] sync_sx;
+
+`ifdef FORMAL
+                        initial sync_sx = INIT_VAL;
+`endif
+
+                        always_ff @(posedge dst_clk or negedge dst_rst_n) begin
+                            if (!dst_rst_n) sync_sx <= INIT_VAL;
+                            else            sync_sx <= tail_bus[(g-3)*WIDTH +: WIDTH];
+                        end
+                        assign tail_bus[(g-2)*WIDTH +: WIDTH] = sync_sx;
+                    end
+                    assign q_sync = tail_bus[(EFF_STAGES-3)*WIDTH +: WIDTH];
+                end
             end else begin : gen_out
                 assign q_sync = sync_s1;
             end
@@ -246,7 +328,27 @@ module cdcforge_sync_ff #(
                     if (!dst_rst_n) sync_s2 <= INIT_VAL;
                     else            sync_s2 <= sync_s1;
                 end
-                assign q_sync = sync_s2;
+                if (EFF_STAGES == 3) begin : gen_out3
+                    assign q_sync = sync_s2;
+                end else begin : gen_tail
+                    wire [(EFF_STAGES-2)*WIDTH-1:0] tail_bus;
+                    assign tail_bus[0 +: WIDTH] = sync_s2;
+                    for (genvar g = 3; g < EFF_STAGES; g = g + 1) begin : gen_stage
+                        (* syn_preserve = 1, syn_srlstyle = "registers" *)
+                        logic [WIDTH-1:0] sync_sx;
+
+`ifdef FORMAL
+                        initial sync_sx = INIT_VAL;
+`endif
+
+                        always_ff @(posedge dst_clk or negedge dst_rst_n) begin
+                            if (!dst_rst_n) sync_sx <= INIT_VAL;
+                            else            sync_sx <= tail_bus[(g-3)*WIDTH +: WIDTH];
+                        end
+                        assign tail_bus[(g-2)*WIDTH +: WIDTH] = sync_sx;
+                    end
+                    assign q_sync = tail_bus[(EFF_STAGES-3)*WIDTH +: WIDTH];
+                end
             end else begin : gen_out
                 assign q_sync = sync_s1;
             end
@@ -286,7 +388,27 @@ module cdcforge_sync_ff #(
                     if (!dst_rst_n) sync_s2 <= INIT_VAL;
                     else            sync_s2 <= sync_s1;
                 end
-                assign q_sync = sync_s2;
+                if (EFF_STAGES == 3) begin : gen_out3
+                    assign q_sync = sync_s2;
+                end else begin : gen_tail
+                    wire [(EFF_STAGES-2)*WIDTH-1:0] tail_bus;
+                    assign tail_bus[0 +: WIDTH] = sync_s2;
+                    for (genvar g = 3; g < EFF_STAGES; g = g + 1) begin : gen_stage
+                        (* syn_preserve = 1, syn_srlstyle = "registers" *)
+                        logic [WIDTH-1:0] sync_sx;
+
+`ifdef FORMAL
+                        initial sync_sx = INIT_VAL;
+`endif
+
+                        always_ff @(posedge dst_clk or negedge dst_rst_n) begin
+                            if (!dst_rst_n) sync_sx <= INIT_VAL;
+                            else            sync_sx <= tail_bus[(g-3)*WIDTH +: WIDTH];
+                        end
+                        assign tail_bus[(g-2)*WIDTH +: WIDTH] = sync_sx;
+                    end
+                    assign q_sync = tail_bus[(EFF_STAGES-3)*WIDTH +: WIDTH];
+                end
             end else begin : gen_out
                 assign q_sync = sync_s1;
             end
@@ -323,7 +445,26 @@ module cdcforge_sync_ff #(
                     if (!dst_rst_n) sync_s2 <= INIT_VAL;
                     else            sync_s2 <= sync_s1;
                 end
-                assign q_sync = sync_s2;
+                if (EFF_STAGES == 3) begin : gen_out3
+                    assign q_sync = sync_s2;
+                end else begin : gen_tail
+                    wire [(EFF_STAGES-2)*WIDTH-1:0] tail_bus;
+                    assign tail_bus[0 +: WIDTH] = sync_s2;
+                    for (genvar g = 3; g < EFF_STAGES; g = g + 1) begin : gen_stage
+                        logic [WIDTH-1:0] sync_sx;
+
+`ifdef FORMAL
+                        initial sync_sx = INIT_VAL;
+`endif
+
+                        always_ff @(posedge dst_clk or negedge dst_rst_n) begin
+                            if (!dst_rst_n) sync_sx <= INIT_VAL;
+                            else            sync_sx <= tail_bus[(g-3)*WIDTH +: WIDTH];
+                        end
+                        assign tail_bus[(g-2)*WIDTH +: WIDTH] = sync_sx;
+                    end
+                    assign q_sync = tail_bus[(EFF_STAGES-3)*WIDTH +: WIDTH];
+                end
             end else begin : gen_out
                 assign q_sync = sync_s1;
             end

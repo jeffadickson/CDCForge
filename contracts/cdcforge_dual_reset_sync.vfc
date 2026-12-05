@@ -1,0 +1,23 @@
+// CDCForge Formal Contract: Coordinated Dual-Domain Reset Bridge
+// Proves BOTH unilateral single-domain assertion immediately resets both domains,
+// no premature 0-cycle release, and *_rst_busy never clears while either domain is in reset.
+contract CdcForgeDualResetSync for cdcforge_dual_reset_sync {
+    clock posedge src_clk;
+
+    // Unilateral assertion on EITHER domain immediately asserts BOTH synchronous resets & busy flags
+    invariant unilateral_src_resets_both:
+        !src_arst_n => (!src_srst_n && !dst_srst_n && src_rst_busy && dst_rst_busy);
+    invariant unilateral_dst_resets_both:
+        !dst_arst_n => (!src_srst_n && !dst_srst_n && src_rst_busy && dst_rst_busy);
+
+    // No premature 0-cycle release on either side
+    invariant no_premature_release:
+        prev(!src_arst_n || !dst_arst_n) => (!src_srst_n && !dst_srst_n);
+
+    // Busy only clears after the domain's own synchronous reset is high
+    invariant busy_clears_only_when_released:
+        (!src_rst_busy => src_srst_n) && (!dst_rst_busy => dst_srst_n);
+
+    cover reset_asserted: !src_srst_n && !dst_srst_n && src_rst_busy && dst_rst_busy;
+    cover both_released:  !src_rst_busy && !dst_rst_busy;
+}

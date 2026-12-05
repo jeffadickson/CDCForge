@@ -9,11 +9,11 @@ import CDCForge.Transition
 
 namespace CDCForge
 
-/-- Physical RTL stage support in `rtl/cdcforge_sync_ff.sv` (Review Fix C2):
-    `cdcforge_sync_ff.sv` instantiates explicit named registers `sync_s0`, `sync_s1`,
-    and `sync_s2` (for `EFF_STAGES >= 3`), matching `STAGES ∈ {2, 3}` in `CDC-SYNC-001`. -/
+/-- Physical RTL stage support in `rtl/cdcforge_sync_ff.sv`:
+    instantiates `sync_s0`, `sync_s1`, optional `sync_s2`, and (for `STAGES >= 4`)
+    generate-loop tail stages `gen_tail.gen_stage[g].sync_sx`, supporting all `STAGES >= 2`. -/
 def RtlSupportedStages (stages : Nat) : Prop :=
-  stages = 2 ∨ stages = 3
+  stages ≥ 2
 
 /-- Parameterized state of an N-stage (`stages >= 2`) bit/vector synchronizer. -/
 structure SyncFFState (w stages : Nat) where

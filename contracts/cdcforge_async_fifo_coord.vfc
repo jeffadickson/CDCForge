@@ -1,0 +1,22 @@
+// CDCForge Formal Contract: Coordinated-Reset Async FIFO (`COORD_RST = 1`)
+// NOTE: NO `require steady_wrst` or `require aligned_rrst` — `wrst_n` & `rrst_n` are independent!
+contract CdcForgeAsyncFifoCoord for cdcforge_async_fifo {
+    clock posedge wclk;
+
+    // Unilateral reset on EITHER write or read domain forces BOTH wfull and rempty safe
+    invariant unilateral_rst_forces_safe_flags:
+        (!wrst_n || !rrst_n) => (wfull && rempty);
+
+    // Gray encoding & occupancy invariants preserved under arbitrary independent resets
+    invariant wptr_gray_encoding: wptr == ((wbin >> 1) ^ wbin);
+    invariant rptr_gray_encoding: rptr == ((rbin >> 1) ^ rbin);
+    invariant occupancy_bounded:  (wbin - rbin) <= 8;
+
+    invariant no_overflow:
+        (wrst_n && rrst_n && prev(wrst_n && rrst_n && wfull)) => (stable(wbin) && stable(wptr));
+    invariant no_underflow:
+        (wrst_n && rrst_n && prev(wrst_n && rrst_n && rempty)) => (stable(rbin) && stable(rptr));
+
+    cover becomes_nonempty: !rempty;
+    cover unilateral_rst_hit: (!wrst_n && rrst_n) && rempty;
+}
