@@ -1,0 +1,13 @@
+@contract(module = "cdcforge_pulse_sync", clock = "posedge dst_clk", reset = "!dst_rst_n")
+fn PulseSyncLeanSpec() {
+    @invariant
+    @lean(label = "pulse_out_clean", theorem = "CDCForge.no_spurious_dst_pulse")
+    let no_spurious = (!dst_rst_n) => !dst_pulse
+
+    @lean(label = "pulse_cons", theorem = "CDCForge.pulse_conservation")
+    @lean(label = "busy_quiescent", theorem = "CDCForge.no_toggle_when_busy")
+    @lean(label = "idle_quiescent", theorem = "CDCForge.no_toggle_when_idle")
+    @lean(label = "reset_asym_safe", theorem = "CDCForge.asymmetric_reset_release_safe")
+    @lean(label = "dst_liveness", theorem = "CDCForge.pulse_liveness_dst_decreases")
+    let verified_in_lean4 = true
+}

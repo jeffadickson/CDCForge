@@ -1,0 +1,6 @@
+name = "cdcforge_lean"
+version = "0.1.0"
+defaultTargets = ["CDCForge"]
+
+[[lean_lib]]
+name = "CDCForge"

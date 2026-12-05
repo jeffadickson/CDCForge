@@ -55,7 +55,11 @@ See [`docs/FPGA_SYNCHRONIZER_DIRECTIVES.md`](docs/FPGA_SYNCHRONIZER_DIRECTIVES.m
 
 Formal DO-254 / ECSS-style hardware requirements with bidirectional traceability to RTL, `.vfc` contracts, and vendor constraint files live in [`requirements/cdcforge_hrs.sdoc`](requirements/cdcforge_hrs.sdoc) (configured via [`strictdoc.toml`](strictdoc.toml)).
 
-## Interactive HTML Deep Dive (`docs/metastability_and_cdc_deep_dive.html`)
+## Interactive HTML Deep Dives (`docs/`)
+
+Open [`docs/cdcforge_library_and_formal_deep_dive.html`](docs/cdcforge_library_and_formal_deep_dive.html) in any browser (zero external dependencies) for:
+- **Dual-Formal Architecture**: End-to-end walkthrough of how VeloFormal (PDR/SLEC/CDC) and Pure-Kernel Lean 4 + `vf-lean` verify the exact same RTL.
+- **All 8 Primitives + `Transition.lean` Diagrammed**: Custom inline SVG schematics, SystemVerilog usage, `.vfc`/`.cameo` contracts, and verified Lean 4 theorem signatures.
 
 Open [`docs/metastability_and_cdc_deep_dive.html`](docs/metastability_and_cdc_deep_dive.html) in any browser for:
 - **Metastability Physics**: Bistable CMOS latch saddle point, aperture window $W$, exponential decay $\tau$, and failure modes (including space-flight soft-TMR voter split).
@@ -93,4 +97,30 @@ veloformal contract rtl/cdcforge_sync_ff.sv rtl/cdcforge_reset_sync.sv rtl/cdcfo
     --spec boards/sipeed_tang20k/cdcforge_tang20k_selftest.vfc \
     --top cdcforge_tang20k_selftest_core --vacuity
 ```
+
+## Pure-Kernel Lean 4 Formal Proofs (`lean/`)
+
+In addition to bounded/unbounded hardware PDR (`veloformal`), CDCForge ships a zero-Mathlib, zero-`sorry` Lean 4 (`v4.36.0`) formal proof suite in [`lean/CDCForge/`](lean/CDCForge/) proving universal correctness for arbitrary data widths `dw`, address widths `aw >= 1`, and synchronizer depths `stages >= 2`:
+
+| Module | RTL Covered | Flagship Theorems |
+| --- | --- | --- |
+| [`Transition.lean`](lean/CDCForge/Transition.lean) | Core CDC semantics | `reachable_ind`, `metastableSample_iff_bitvec`, `metastable_settled`, `metastable_hamming_le1`, `binary_metastable_counterexample` |
+| [`Gray.lean`](lean/CDCForge/Gray.lean) | [`cdcforge_gray_sync.sv`](rtl/cdcforge_gray_sync.sv) | `binToGray_grayToBin`, `grayToBin_binToGray`, `binToGray_succ_hamming_le1`, `cummings_full_iff`, `gray_sync_bijective_decode` |
+| [`SyncFF.lean`](lean/CDCForge/SyncFF.lean) | [`cdcforge_sync_ff.sv`](rtl/cdcforge_sync_ff.sv) | `sync_async_reset_immediate`, `sync_metastable_single_bit_safe`, `sync_transition_capture_latency` |
+| [`ResetSync.lean`](lean/CDCForge/ResetSync.lean) | [`cdcforge_reset_sync.sv`](rtl/cdcforge_reset_sync.sv) | `async_assert_immediate`, `monotonic_glitch_free_release`, `no_premature_release`, `clean_release_bounded` |
+| [`PulseSync.lean`](lean/CDCForge/PulseSync.lean) | [`cdcforge_pulse_sync.sv`](rtl/cdcforge_pulse_sync.sv) | `pulse_conservation`, `no_toggle_when_busy`, `no_spurious_dst_pulse`, `asymmetric_reset_release_safe`, `pulse_liveness_dst_decreases` |
+| [`McpReg.lean`](lean/CDCForge/McpReg.lean) | [`cdcforge_mcp_reg.sv`](rtl/cdcforge_mcp_reg.sv) | `hold_reg_quiescent_at_capture`, `hold_reg_stable_when_busy`, `mcp_channel_refinement`, `mcp_unilateral_reset_hazard` |
+| [`BusMailbox.lean`](lean/CDCForge/BusMailbox.lean) | [`cdcforge_bus_mailbox.sv`](rtl/cdcforge_bus_mailbox.sv) | `msg_reg_quiescent_while_inflight`, `dst_valid_data_integrity`, `axi_stream_stability`, `mailbox_refinement` |
+| [`AsyncFifo.lean`](lean/CDCForge/AsyncFifo.lean) | [`cdcforge_async_fifo.sv`](rtl/cdcforge_async_fifo.sv) | `wfull_safety`, `rempty_safety`, `occupancy_bounded`, `no_overflow`, `no_underflow`, `no_rw_slot_collision`, `async_fifo_queue_refinement`, `unilateral_reset_breaks_invariant` |
+| [`SkidBuffer.lean`](lean/CDCForge/SkidBuffer.lean) | [`cdcforge_skid_buffer.sv`](rtl/cdcforge_skid_buffer.sv) | `skid_axi_stream_stability`, `skid_no_slot_collision`, `skid_queue_refinement`, `skid_dst_capture_progress` |
+| [`Audit.lean`](lean/CDCForge/Audit.lean) | Kernel axiom check | `#print axioms` verification confirming only `propext`, `Classical.choice`, `Quot.sound` (no `sorryAx`, no `bv_decide`) |
+
+> **Note on `cdcforge_sync_ff.sv`**: While the Lean theorems in `SyncFF.lean` and downstream modules hold for all `stages >= 2`, the SystemVerilog implementation in [`rtl/cdcforge_sync_ff.sv`](rtl/cdcforge_sync_ff.sv) instantiates concrete 2-stage and 3-stage vendor flip-flop primitives (`EFF_STAGES` capped at `2` or `3`, captured as `RtlSupportedStages` in `SyncFF.lean`).
+
+```bash
+cd lean
+lake build
+lake env lean CDCForge/Audit.lean
+```
+
 

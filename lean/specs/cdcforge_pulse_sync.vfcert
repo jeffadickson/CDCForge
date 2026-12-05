@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "tool_version": "0.1.0",
+  "contract_name": "PulseSyncLeanSpec",
+  "module_name": "cdcforge_pulse_sync",
+  "rtl_hash": "f277da9ae2e6a52b4c79683a9eb1f684",
+  "contract_hash": "6663fe9e8a036fdbcc93a37df26234fa",
+  "verdict": "PROVED",
+  "engine": "lean4",
+  "timestamp_unix": 1796492446,
+  "integrity_mac": "cf22fea07dda1a8dffdb38988bd65040",
+  "lean_witness": {
+    "theorem": "CDCForge.no_spurious_dst_pulse, CDCForge.pulse_conservation, CDCForge.no_toggle_when_busy, CDCForge.no_toggle_when_idle, CDCForge.asymmetric_reset_release_safe, CDCForge.pulse_liveness_dst_decreases",
+    "module": "CDCForge",
+    "lean_version": "Lean (version 4.36.0, x86_64-w64-windows-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)",
+    "file_sha256": "6663fe9e8a036fdbcc93a37df26234fa",
+    "axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "allow_bv_decide": false
+  }
+}

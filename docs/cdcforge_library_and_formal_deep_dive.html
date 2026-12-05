@@ -1,0 +1,1600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CDCForge — Complete Library, Schematics &amp; Dual-Formal Verification Deep Dive</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --bg-elev: #111b2e;
+      --card: #162238;
+      --card-inner: #0f1829;
+      --border: #2a3a57;
+      --border-soft: #1f2d47;
+      --fg: #f1f5f9;
+      --muted: #94a3b8;
+      --code-bg: #09101d;
+      --code-fg: #e2e8f0;
+      --primary: #38bdf8;
+      --primary-fg: #082032;
+      --success: #34d399;
+      --accent: #a78bfa;
+      --warning: #fbbf24;
+      --error: #f87171;
+      --shadow: 0 12px 32px rgba(2, 6, 23, 0.45);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f8fafc;
+        --bg-elev: #f1f5f9;
+        --card: #ffffff;
+        --card-inner: #f8fafc;
+        --border: #cbd5e1;
+        --border-soft: #e2e8f0;
+        --fg: #0f172a;
+        --muted: #475569;
+        --code-bg: #0f172a;
+        --code-fg: #e2e8f0;
+        --primary: #0284c7;
+        --primary-fg: #ffffff;
+        --success: #059669;
+        --accent: #7c3aed;
+        --warning: #d97706;
+        --error: #dc2626;
+        --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      }
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); font-family: var(--sans); line-height: 1.55; }
+    a { color: var(--primary); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code { font-family: var(--mono); font-size: 0.88em; background: rgba(56, 189, 248, 0.12); color: var(--primary); padding: 1px 5px; border-radius: 4px; }
+    pre { margin: 0; font-family: var(--mono); font-size: 12.2px; line-height: 1.52; color: var(--code-fg); white-space: pre; overflow-x: auto; }
+
+    .container { max-width: 1240px; margin: 0 auto; padding: 24px 18px 64px; display: flex; flex-direction: column; gap: 20px; }
+
+    /* Header */
+    .hero {
+      background: linear-gradient(135deg, var(--card) 0%, var(--bg-elev) 100%);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 24px;
+      box-shadow: var(--shadow);
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 20px;
+      align-items: center;
+    }
+    @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
+
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--card-inner); color: var(--muted);
+    }
+    .badge.primary { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+    .badge.success { border-color: rgba(52, 211, 153, 0.45); color: var(--success); }
+    .badge.accent  { border-color: rgba(167, 139, 250, 0.45); color: var(--accent); }
+    .badge.warn    { border-color: rgba(251, 191, 36, 0.45); color: var(--warning); }
+
+    h1 { margin: 0 0 8px; font-size: clamp(1.35rem, 2.3vw, 1.85rem); line-height: 1.22; letter-spacing: -0.015em; }
+    .hero-sub { margin: 0; font-size: 0.94rem; color: var(--muted); max-width: 78ch; }
+
+    .stat-grid { display: grid; grid-template-columns: repeat(4, minmax(84px, 1fr)); gap: 10px; }
+    @media (max-width: 560px) { .stat-grid { grid-template-columns: repeat(2, 1fr); } }
+    .stat-box {
+      background: var(--card-inner); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px 12px; text-align: center;
+    }
+    .stat-num { font-family: var(--mono); font-size: 1.35rem; font-weight: 800; line-height: 1.15; }
+    .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+    /* Main Nav Bar */
+    .nav-bar {
+      position: sticky; top: 0; z-index: 30;
+      background: rgba(11, 18, 32, 0.92);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 10px;
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+    }
+    @media (prefers-color-scheme: light) {
+      .nav-bar { background: rgba(248, 250, 252, 0.94); }
+    }
+    .nav-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .nav-btn {
+      appearance: none; border: 1px solid var(--border); background: var(--card); color: var(--fg);
+      border-radius: 8px; padding: 7px 13px; font-size: 13px; font-weight: 600; cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .nav-btn:hover { border-color: var(--primary); }
+    .nav-btn[aria-selected="true"] { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+
+    .mode-btn {
+      appearance: none; border: 1px solid var(--border); background: var(--card-inner); color: var(--muted);
+      border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .mode-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(167, 139, 250, 0.12); }
+
+    /* Jump index */
+    .quick-jump {
+      display: flex; flex-wrap: wrap; gap: 7px; align-items: center;
+      padding: 10px 14px; background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      font-size: 12.5px;
+    }
+    .quick-jump strong { color: var(--muted); margin-right: 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .pill-link {
+      padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--card-inner); color: var(--fg); font-family: var(--mono); font-size: 11.5px; cursor: pointer;
+    }
+    .pill-link:hover { border-color: var(--primary); color: var(--primary); text-decoration: none; }
+
+    /* Sections & Cards */
+    .tab-panel { display: none; flex-direction: column; gap: 22px; }
+    .tab-panel.active { display: flex; }
+    body.show-all .tab-panel { display: flex; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 20px 22px; box-shadow: var(--shadow);
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .card-head {
+      display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px;
+      padding-bottom: 12px; border-bottom: 1px solid var(--border-soft);
+    }
+    .card-title-group h2, .card-title-group h3 { margin: 0; font-size: 1.18rem; letter-spacing: -0.01em; }
+    .card-title-group .sub { margin: 3px 0 0; font-size: 0.88rem; color: var(--muted); }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 920px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+    .subcard {
+      background: var(--card-inner); border: 1px solid var(--border-soft); border-radius: 10px;
+      padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .subcard h4 { margin: 0; font-size: 0.96rem; display: flex; align-items: center; gap: 8px; }
+    .subcard p, .subcard ul { margin: 0; font-size: 0.87rem; color: var(--muted); }
+    .subcard ul { padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+
+    .callout {
+      border-radius: 10px; padding: 12px 15px; font-size: 0.87rem;
+      border-left: 4px solid var(--primary); background: rgba(56, 189, 248, 0.08);
+    }
+    .callout.warn { border-left-color: var(--warning); background: rgba(251, 191, 36, 0.09); }
+    .callout.success { border-left-color: var(--success); background: rgba(52, 211, 153, 0.09); }
+    .callout.accent { border-left-color: var(--accent); background: rgba(167, 139, 250, 0.10); }
+    .callout strong { color: var(--fg); }
+
+    /* Metadata tags row */
+    .meta-strip { display: flex; flex-wrap: wrap; gap: 8px; }
+    .meta-kv {
+      background: var(--card-inner); border: 1px solid var(--border-soft); border-radius: 8px;
+      padding: 5px 10px; font-size: 12px;
+    }
+    .meta-kv span { color: var(--muted); margin-right: 4px; }
+    .meta-kv code { background: none; padding: 0; color: var(--fg); font-weight: 600; }
+
+    /* SVG wrapper */
+    .svg-frame {
+      background: var(--card-inner); border: 1px solid var(--border-soft); border-radius: 12px;
+      padding: 12px; overflow-x: auto;
+    }
+    .svg-frame svg { width: 100%; height: auto; display: block; min-width: 680px; }
+    .svg-frame svg.wide { min-width: 820px; }
+    svg text { font-family: var(--mono); }
+    svg .sans { font-family: var(--sans); }
+
+    /* Per-component Code Tabs */
+    .code-panel {
+      border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--code-bg);
+    }
+    .code-tabs {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      background: rgba(255, 255, 255, 0.03); border-bottom: 1px solid var(--border);
+      padding: 6px 10px; gap: 8px;
+    }
+    .code-tab-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ctab {
+      appearance: none; border: 1px solid transparent; background: transparent; color: var(--muted);
+      padding: 5px 11px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .ctab:hover { color: var(--fg); background: rgba(255, 255, 255, 0.05); }
+    .ctab.active { background: rgba(56, 189, 248, 0.16); color: var(--primary); border-color: rgba(56, 189, 248, 0.45); }
+    .ctab.active.vfc { background: rgba(167, 139, 250, 0.16); color: var(--accent); border-color: rgba(167, 139, 250, 0.45); }
+    .ctab.active.lean { background: rgba(52, 211, 153, 0.16); color: var(--success); border-color: rgba(52, 211, 153, 0.45); }
+    .code-path { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+    .code-body { padding: 14px 16px; display: none; }
+    .code-body.active { display: block; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border-soft); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+    th { background: var(--card-inner); font-weight: 700; color: var(--fg); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.03em; }
+    tr:last-child td { border-bottom: none; }
+
+    .sec-banner {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+      padding: 4px 4px 0;
+    }
+    .sec-banner h2 { margin: 0; font-size: 1.25rem; }
+    .sec-banner p { margin: 0; font-size: 0.88rem; color: var(--muted); }
+
+    footer { text-align: center; font-size: 12px; color: var(--muted); padding-top: 12px; border-top: 1px solid var(--border-soft); }
+  </style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arr-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arr-em" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+    <marker id="arr-vio" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa"/>
+    </marker>
+    <marker id="arr-amb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+    </marker>
+  </defs>
+</svg>
+<div class="container">
+
+  <!-- HERO HEADER -->
+  <header class="hero">
+    <div>
+      <div class="badge-row">
+        <span class="badge primary">CDCForge Dual-Formal Edition</span>
+        <span class="badge accent">VeloFormal PDR · SLEC · CDC · Trust Audit</span>
+        <span class="badge success">Pure-Kernel Lean 4 v4.36.0 + vf-lean</span>
+        <span class="badge warn">Cameo.Formal @lean + .vfcert MAC</span>
+      </div>
+      <h1>CDCForge — Library Schematics, Examples &amp; Dual-Formal Verification Deep Dive</h1>
+      <p class="hero-sub">
+        Complete engineering guide to all 8 Clock Domain Crossing primitives, their mathematical foundation, concrete SystemVerilog &amp; <code>.vfc</code>/<code>.cameo</code> contracts, universal pure-kernel Lean 4 proofs, and how <strong>VeloFormal</strong> + <strong>Lean 4 (<code>vf-lean</code>)</strong> verify the exact same RTL from two complementary angles.
+      </p>
+    </div>
+    <div class="stat-grid">
+      <div class="stat-box">
+        <div class="stat-num" style="color:var(--primary)">8</div>
+        <div class="stat-lbl">RTL Primitives</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" style="color:var(--success)">11</div>
+        <div class="stat-lbl">Lean Modules</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" style="color:var(--accent)">6</div>
+        <div class="stat-lbl">FPGA Targets</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" style="color:var(--warning)">0</div>
+        <div class="stat-lbl">sorry / bv_decide</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- STICKY NAVIGATION -->
+  <div class="nav-bar">
+    <nav class="nav-tabs" role="tablist">
+      <button class="nav-btn" role="tab" aria-selected="true" data-main-tab="tab-arch">1. Dual Verification Architecture</button>
+      <button class="nav-btn" role="tab" aria-selected="false" data-main-tab="tab-core">2. Primitives 1–4: Sync, Reset, Pulse &amp; Gray</button>
+      <button class="nav-btn" role="tab" aria-selected="false" data-main-tab="tab-data">3. Primitives 5–8: MCP, Mailbox, FIFO &amp; Skid</button>
+      <button class="nav-btn" role="tab" aria-selected="false" data-main-tab="tab-slec">4. Vendor SLEC, Negative Tests &amp; CLI</button>
+    </nav>
+    <button id="toggleAllBtn" class="mode-btn" type="button">Show All Sections (Scroll View)</button>
+  </div>
+
+  <!-- QUICK JUMP PILLS -->
+  <div class="quick-jump">
+    <strong>Jump to:</strong>
+    <a class="pill-link" data-jump="tab-arch:sec-how-both">Pipeline Diagram</a>
+    <a class="pill-link" data-jump="tab-core:mod-transition">Transition.lean</a>
+    <a class="pill-link" data-jump="tab-core:mod-sync">1. sync_ff</a>
+    <a class="pill-link" data-jump="tab-core:mod-reset">2. reset_sync</a>
+    <a class="pill-link" data-jump="tab-core:mod-pulse">3. pulse_sync</a>
+    <a class="pill-link" data-jump="tab-core:mod-gray">4. gray_sync</a>
+    <a class="pill-link" data-jump="tab-data:mod-mcp">5. mcp_reg</a>
+    <a class="pill-link" data-jump="tab-data:mod-mailbox">6. bus_mailbox</a>
+    <a class="pill-link" data-jump="tab-data:mod-fifo">7. async_fifo</a>
+    <a class="pill-link" data-jump="tab-data:mod-skid">8. skid_buffer</a>
+    <a class="pill-link" data-jump="tab-slec:sec-vendors">6-Vendor SLEC</a>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- TAB 1: DUAL VERIFICATION ARCHITECTURE                                   -->
+  <!-- ======================================================================= -->
+  <section id="tab-arch" class="tab-panel active">
+
+    <article class="card" id="sec-how-both">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h2>How the Two Formal Verification Approaches Work Together</h2>
+          <p class="sub">Hardware model checking (VeloFormal SMT/PDR/SLEC) proves concrete elaborated SystemVerilog; Pure-Kernel Lean 4 + <code>vf-lean</code> proves universal parameterized correctness and closes the RTL correspondence gap.</p>
+        </div>
+        <span class="badge accent">Two Engines · Shared RTL &amp; Cameo.Formal Contracts</span>
+      </div>
+
+      <!-- ARCHITECTURE PIPELINE SVG -->
+      <div class="svg-frame">
+        <svg viewBox="0 0 980 430" class="wide" xmlns="http://www.w3.org/2000/svg">
+          <!-- Background Lanes -->
+          <rect x="215" y="14" width="750" height="184" rx="12" fill="rgba(56,189,248,0.06)" stroke="#38bdf8" stroke-opacity="0.35" stroke-dasharray="5 4"/>
+          <text x="230" y="34" fill="#38bdf8" font-size="12" font-weight="700" class="sans">APPROACH A — VeloFormal Hardware Model Checking (Concrete Parameterized Instances)</text>
+
+          <rect x="215" y="218" width="750" height="198" rx="12" fill="rgba(52,211,153,0.06)" stroke="#34d399" stroke-opacity="0.35" stroke-dasharray="5 4"/>
+          <text x="230" y="238" fill="#34d399" font-size="12" font-weight="700" class="sans">APPROACH B — Pure-Kernel Lean 4 + vf-lean RTL Bridge (Universal ∀ Parameters)</text>
+
+          <!-- Shared Inputs (Left) -->
+          <rect x="14" y="60" width="168" height="96" rx="10" fill="#111b2e" stroke="#94a3b8" stroke-width="1.5"/>
+          <text x="98" y="84" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700" class="sans">SystemVerilog RTL</text>
+          <text x="98" y="103" text-anchor="middle" fill="#38bdf8" font-size="11">rtl/cdcforge_*.sv</text>
+          <text x="98" y="121" text-anchor="middle" fill="#94a3b8" font-size="10.5">6 Vendor Directives</text>
+          <text x="98" y="138" text-anchor="middle" fill="#94a3b8" font-size="10.5">slang-rs -&gt; vf-ir</text>
+
+          <rect x="14" y="216" width="168" height="108" rx="10" fill="#111b2e" stroke="#a78bfa" stroke-width="1.5"/>
+          <text x="98" y="240" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700" class="sans">Formal Contracts</text>
+          <text x="98" y="259" text-anchor="middle" fill="#a78bfa" font-size="11">contracts/*.vfc</text>
+          <text x="98" y="276" text-anchor="middle" fill="#a78bfa" font-size="11">*.cameo (@lean)</text>
+          <text x="98" y="295" text-anchor="middle" fill="#94a3b8" font-size="10.5">vf-dsl / vf-cameo</text>
+          <text x="98" y="311" text-anchor="middle" fill="#94a3b8" font-size="10.5">cameo.ast.v1 JSON</text>
+
+          <!-- Lane A Boxes -->
+          <rect x="232" y="54" width="158" height="72" rx="9" fill="#162238" stroke="#38bdf8" stroke-width="1.5"/>
+          <text x="311" y="76" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700" class="sans">clk2fflogic + async2sync</text>
+          <text x="311" y="94" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Arbitrary dual-clock</text>
+          <text x="311" y="110" text-anchor="middle" fill="#e2e8f0" font-size="10.5">edges &amp; reset edges</text>
+
+          <rect x="424" y="54" width="168" height="72" rx="9" fill="#162238" stroke="#38bdf8" stroke-width="1.5"/>
+          <text x="508" y="76" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700" class="sans">IC3-PDR / k-Induction</text>
+          <text x="508" y="94" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Native CDCL · SatOutcome</text>
+          <text x="508" y="110" text-anchor="middle" fill="#e2e8f0" font-size="10.5">bit-blasted AIGER/SMT</text>
+
+          <rect x="626" y="54" width="154" height="72" rx="9" fill="#162238" stroke="#38bdf8" stroke-width="1.5"/>
+          <text x="703" y="75" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700" class="sans">Trust &amp; Structural</text>
+          <text x="703" y="93" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Vacuity + 4-Gate Audit</text>
+          <text x="703" y="109" text-anchor="middle" fill="#e2e8f0" font-size="10.5">CDC/RDC + 6-Way SLEC</text>
+
+          <!-- Shared Cert Output (Right) -->
+          <rect x="812" y="128" width="140" height="148" rx="12" fill="#111b2e" stroke="#fbbf24" stroke-width="2"/>
+          <text x="882" y="154" text-anchor="middle" fill="#fbbf24" font-size="12.5" font-weight="700" class="sans">Signed .vfcert</text>
+          <text x="882" y="174" text-anchor="middle" fill="#e2e8f0" font-size="10.5">rtl_hash MAC check</text>
+          <text x="882" y="191" text-anchor="middle" fill="#e2e8f0" font-size="10.5">contract_hash</text>
+          <text x="882" y="210" text-anchor="middle" fill="#38bdf8" font-size="10.5">AIGER Inv Witness</text>
+          <text x="882" y="227" text-anchor="middle" fill="#34d399" font-size="10.5">LeanWitness record</text>
+          <text x="882" y="246" text-anchor="middle" fill="#fbbf24" font-size="10.5">verify-cert /</text>
+          <text x="882" y="261" text-anchor="middle" fill="#fbbf24" font-size="10.5">lean verify-cert</text>
+
+          <!-- Lane A Sub-note -->
+          <rect x="232" y="142" width="548" height="42" rx="8" fill="#0f1829" stroke="#2a3a57"/>
+          <text x="246" y="160" fill="#94a3b8" font-size="10.8">Detects bugs directly in concrete SV: accidental reset-drop latches, missing Gray regs, 6-vendor wrapper</text>
+          <text x="246" y="175" fill="#94a3b8" font-size="10.8">divergences, vacuous assumptions, and combinational CDC reconvergence (e.g. cdcforge_buggy_cdc.sv).</text>
+
+          <!-- Lane B Boxes -->
+          <rect x="232" y="256" width="166" height="80" rx="9" fill="#162238" stroke="#34d399" stroke-width="1.5"/>
+          <text x="315" y="277" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700" class="sans">vf-lean (Raw IR Emit)</text>
+          <text x="315" y="294" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Pre-clk2fflogic vf-ir -&gt;</text>
+          <text x="315" y="310" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Generated/*Rtl.lean</text>
+          <text x="315" y="325" text-anchor="middle" fill="#94a3b8" font-size="10">+ rtl_hash + @lean</text>
+
+          <rect x="424" y="256" width="174" height="80" rx="9" fill="#162238" stroke="#34d399" stroke-width="1.5"/>
+          <text x="511" y="277" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700" class="sans">Universal Lean Proofs</text>
+          <text x="511" y="294" text-anchor="middle" fill="#e2e8f0" font-size="10.5">9 CDCForge modules:</text>
+          <text x="511" y="310" text-anchor="middle" fill="#e2e8f0" font-size="10.5">∀ dw, aw ≥ 1, stages ≥ 2</text>
+          <text x="511" y="325" text-anchor="middle" fill="#94a3b8" font-size="10">CdcWire metastability</text>
+
+          <rect x="626" y="256" width="154" height="80" rx="9" fill="#162238" stroke="#34d399" stroke-width="1.5"/>
+          <text x="703" y="277" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700" class="sans">RtlBridge &amp; Kernel Gate</text>
+          <text x="703" y="294" text-anchor="middle" fill="#e2e8f0" font-size="10.5">RtlBridge.lean proves</text>
+          <text x="703" y="310" text-anchor="middle" fill="#e2e8f0" font-size="10.5">Generated == Universal</text>
+          <text x="703" y="325" text-anchor="middle" fill="#fbbf24" font-size="10">Audit.lean (no bv_decide)</text>
+
+          <!-- Lane B Sub-note -->
+          <rect x="232" y="352" width="548" height="48" rx="8" fill="#0f1829" stroke="#2a3a57"/>
+          <text x="246" y="371" fill="#94a3b8" font-size="10.8">Trusted Axiom Base: ONLY [propext, Classical.choice, Quot.sound]. Rejects sorryAx &amp; Lean.ofReduceBool.</text>
+          <text x="246" y="387" fill="#94a3b8" font-size="10.8">Proves unbounded FIFO refinement, Gray bijection for all widths w, &amp; bounded liveness measures.</text>
+
+          <!-- Arrows -->
+          <line x1="182" y1="90" x2="226" y2="90" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)"/>
+          <path d="M 182 126 L 204 126 L 204 290 L 226 290" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)"/>
+          <path d="M 182 246 L 404 246 L 404 114 L 420 114" fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arr-vio)"/>
+          <path d="M 182 296 L 208 296 L 208 312 L 226 312" fill="none" stroke="#a78bfa" stroke-width="1.8" marker-end="url(#arr-vio)"/>
+
+          <line x1="390" y1="90" x2="418" y2="90" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)"/>
+          <line x1="592" y1="90" x2="620" y2="90" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)"/>
+          <path d="M 780 90 L 882 90 L 882 122" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+          <line x1="398" y1="296" x2="418" y2="296" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)"/>
+          <line x1="598" y1="296" x2="620" y2="296" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)"/>
+          <path d="M 780 296 L 882 296 L 882 282" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)"/>
+        </svg>
+      </div>
+
+      <!-- TWO APPROACHES EXPLAINED SIDE-BY-SIDE -->
+      <div class="grid-2">
+        <div class="subcard">
+          <h4><span class="badge" style="color:var(--primary);border-color:var(--primary)">Approach A</span> VeloFormal Hardware Verification</h4>
+          <ul>
+            <li><strong>Elaboration (<code>slang-rs</code> → <code>vf-ir</code>):</strong> Parses the exact SystemVerilog modules in <code>rtl/</code> at concrete parameters (e.g. <code>ADDR_W=3</code>, <code>DATA_W=8</code>, <code>STAGES=2</code> or <code>3</code>).</li>
+            <li><strong>Multi-Clock Soundness (<code>clk2fflogic</code> + <code>async2sync</code>):</strong> Transforms asynchronous clocks and active-low async resets into a unified synchronous transition model where <code>src_clk</code> and <code>dst_clk</code> can tick in any relative phase, frequency ratio, or burst order.</li>
+            <li><strong>PDR &amp; Native CDCL:</strong> Proves safety invariants and bounded latency operations unboundedly (or emits counterexample traces) using IC3/PDR with conservative <code>SatOutcome::Unknown</code> handling when solver budgets expire.</li>
+            <li><strong>Anti-Cheating Trust &amp; Structural Checks:</strong> Vacuity checks ensure hypotheses aren't contradictory; the 4-Gate Trust Audit blocks over-constrained assumptions; <code>veloformal cdc</code> flags direct/non-Gray crossings; <code>veloformal equiv</code> checks all 6 FPGA vendor wrappers against <code>GENERIC</code>.</li>
+          </ul>
+        </div>
+
+        <div class="subcard">
+          <h4><span class="badge" style="color:var(--success);border-color:var(--success)">Approach B</span> Pure-Kernel Lean 4 + <code>vf-lean</code> Bridge</h4>
+          <ul>
+            <li><strong>Universal Parameter Proofs (<code>lean/CDCForge/</code>):</strong> Proves correctness for <em>every</em> width <code>dw</code>, address depth <code>aw ≥ 1</code>, and synchronizer chain length <code>stages ≥ 2</code> simultaneously — impossible for bit-blasted SAT/PDR alone.</li>
+            <li><strong>Explicit Physics Model:</strong> Uses <code>CdcWire</code>/<code>BoolWire</code> with nondeterministic bitwise resolution (<code>MetastableSample</code>) and async-deassert recovery metastability in <code>ResetSync</code>, plus well-founded liveness measures.</li>
+            <li><strong><code>vf-lean</code> Raw-IR Extraction:</strong> <code>veloformal lean emit</code> lowers the <strong>raw pre-<code>clk2fflogic</code> <code>vf-ir</code></strong> (preserving real <code>async_reset</code> arcs) into <code>CDCForge/Generated/*Rtl.lean</code> stamped with <code>rtl_hash</code>.</li>
+            <li><strong><code>RtlBridge.lean</code> + Axiom Gate:</strong> Proves bit-exact step correspondence between generated SV models and universal Lean proofs, audited via <code>Audit.lean</code> &amp; <code>veloformal lean check</code> (only <code>[propext, Classical.choice, Quot.sound]</code>, zero <code>bv_decide</code>) and sealed into <code>LeanWitness</code> inside <code>.vfcert</code>.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- COMPARISON TABLE -->
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Dimension</th>
+              <th>Approach A · VeloFormal (PDR / SLEC / CDC)</th>
+              <th>Approach B · Pure-Kernel Lean 4 + <code>vf-lean</code></th>
+              <th>Combined Assurance</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Parameter Scope</strong></td>
+              <td>Fixed elaborated concrete parameters (e.g. <code>AW=3, DEPTH=8, STAGES=2</code>)</td>
+              <td>Universal ∀ <code>dw : Nat</code>, ∀ <code>aw ≥ 1</code>, ∀ <code>stages ≥ 2</code></td>
+              <td>Instance bit-accuracy + arbitrary-scale generalization</td>
+            </tr>
+            <tr>
+              <td><strong>CDC &amp; Metastability Model</strong></td>
+              <td>Arbitrary interleaving via <code>clk2fflogic</code> + structural X-domain graph check</td>
+              <td><code>ClockEvent</code> + bitwise <code>MetastableSample</code> + <code>CdcWire.pendingOld</code> window</td>
+              <td>Structural RTL hygiene + formal proof of single-bit &amp; Gray immunity</td>
+            </tr>
+            <tr>
+              <td><strong>Spec Richness</strong></td>
+              <td>Cycle invariants, <code>prev()</code>, <code>stable()</code>, <code>after N cycles</code>, AXI-Stream rules</td>
+              <td>Queue/stream <code>Refines</code> (<code>wLog = rLog ++ fifoContents</code>), Gray bijection, liveness</td>
+              <td>Wire-level timing contracts + algebraic end-to-end FIFO refinement</td>
+            </tr>
+            <tr>
+              <td><strong>RTL Fidelity</strong></td>
+              <td>Direct on real `.sv` files + 6-way vendor wrapper SLEC</td>
+              <td><code>Generated/*Rtl.lean</code> (raw IR) + <code>RtlBridge.lean</code> transition proofs</td>
+              <td>Eliminates hand-written model drift via <code>rtl_hash</code> locking</td>
+            </tr>
+            <tr>
+              <td><strong>Trusted Computing Base</strong></td>
+              <td><code>slang-rs</code> + PDR/SMT solver + AIGER cert checker</td>
+              <td>Lean 4 kernel only (<code>propext</code>, <code>Classical.choice</code>, <code>Quot.sound</code>; no <code>bv_decide</code>)</td>
+              <td>Independent machine-checkable witnesses inside signed <code>.vfcert</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout warn">
+        <strong>Design Boundary Note — <code>EFF_STAGES</code> in <code>rtl/cdcforge_sync_ff.sv</code>:</strong>
+        While the Lean 4 mathematical proofs in <code>SyncFF.lean</code> and downstream modules hold universally for <strong>all <code>stages ≥ 2</code></strong>, the SystemVerilog module <code>rtl/cdcforge_sync_ff.sv</code> explicitly instantiates named flip-flops <code>sync_s0</code>, <code>sync_s1</code>, and (when <code>EFF_STAGES ≥ 3</code>) <code>sync_s2</code> across all 7 vendor branches so SDC/XDC/LDC wildcards match predictably. In <code>SyncFF.lean</code> and <code>RtlBridge.lean</code>, this concrete SV instantiation window is explicitly documented by <code>RtlSupportedStages stages := stages = 2 ∨ stages = 3</code> (proved as <code>sync_ff_rtl_supported_stages</code>).
+      </div>
+    </article>
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- TAB 2: TRANSITION FOUNDATION + PRIMITIVES 1-4                           -->
+  <!-- ======================================================================= -->
+  <section id="tab-core" class="tab-panel">
+
+    <!-- FOUNDATION: Transition.lean -->
+    <article class="card" id="mod-transition">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>Foundation · Formal CDC Semantics &amp; Metastable Sampling Model</h3>
+          <p class="sub">Shared mathematical bedrock in <code>lean/CDCForge/Transition.lean</code>: labeled transition systems, dual-clock interleaving, aperture-window sampling, and single-bit / Gray immunity.</p>
+        </div>
+        <span class="badge success">CDCForge/Transition.lean</span>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 215" xmlns="http://www.w3.org/2000/svg">
+          <!-- Source reg & CdcWire -->
+          <rect x="20" y="34" width="190" height="82" rx="8" fill="#162238" stroke="#38bdf8" stroke-width="1.6"/>
+          <text x="115" y="56" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700" class="sans">CdcWire w (Source -&gt; Dst)</text>
+          <text x="115" y="75" text-anchor="middle" fill="#e2e8f0" font-size="11">val : BitVec w</text>
+          <text x="115" y="92" text-anchor="middle" fill="#fbbf24" font-size="11">pendingOld : Option (BitVec w)</text>
+          <text x="115" y="108" text-anchor="middle" fill="#94a3b8" font-size="10">settle clears pendingOld := none</text>
+
+          <!-- Arrow with aperture box -->
+          <line x1="210" y1="75" x2="335" y2="75" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#arr-amb)"/>
+          <text x="272" y="64" text-anchor="middle" fill="#fbbf24" font-size="10.5">Aperture W</text>
+          <text x="272" y="94" text-anchor="middle" fill="#94a3b8" font-size="10">d_old -&gt; d_new</text>
+
+          <!-- MetastableSample rule -->
+          <rect x="342" y="24" width="265" height="102" rx="8" fill="#111b2e" stroke="#a78bfa" stroke-width="1.6"/>
+          <text x="474" y="45" text-anchor="middle" fill="#a78bfa" font-size="12" font-weight="700" class="sans">MetastableSample d_old d_new q</text>
+          <text x="474" y="66" text-anchor="middle" fill="#e2e8f0" font-size="11">∀ i &lt; w, q[i] = d_old[i] ∨ q[i] = d_new[i]</text>
+          <text x="474" y="84" text-anchor="middle" fill="#38bdf8" font-size="11">((q ^^^ d_old) &amp;&amp;&amp; (q ^^^ d_new)) = 0#w</text>
+          <text x="474" y="102" text-anchor="middle" fill="#f87171" font-size="10.2">Binary 011 -&gt; 100 can resolve to 111!</text>
+          <text x="474" y="117" text-anchor="middle" fill="#34d399" font-size="10.2">Gray HammingLe1 =&gt; q = d_old ∨ q = d_new</text>
+
+          <!-- Outcomes -->
+          <line x1="607" y1="54" x2="650" y2="54" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)"/>
+          <line x1="607" y1="98" x2="650" y2="98" stroke="#f87171" stroke-width="2"/>
+
+          <rect x="656" y="22" width="204" height="58" rx="8" fill="rgba(52,211,153,0.10)" stroke="#34d399"/>
+          <text x="758" y="43" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700" class="sans">metastable_hamming_le1</text>
+          <text x="758" y="61" text-anchor="middle" fill="#e2e8f0" font-size="10.5">0 fabricated values (for ALL w)</text>
+
+          <rect x="656" y="92" width="204" height="58" rx="8" fill="rgba(248,113,113,0.10)" stroke="#f87171"/>
+          <text x="758" y="113" text-anchor="middle" fill="#f87171" font-size="11.5" font-weight="700" class="sans">Counterexamples Proved</text>
+          <text x="758" y="131" text-anchor="middle" fill="#e2e8f0" font-size="10.5">binary (3-&gt;4=&gt;7) &amp; 2-step Gray skew</text>
+
+          <!-- Bottom bar: Refines & ClockEvent -->
+          <rect x="20" y="160" width="840" height="40" rx="8" fill="#0f1829" stroke="#2a3a57"/>
+          <text x="36" y="184" fill="#e2e8f0" font-size="11">ClockEvent := srcTick | dstTick | bothTick | asyncResetSrc | asyncResetDst    |    reachable_ind &amp; Refines cStep aStep abs Inv</text>
+        </svg>
+      </div>
+
+      <div class="subcard">
+        <h4>Key Proven Results in <code>Transition.lean</code></h4>
+        <pre>-- Bit-vector equivalence &amp; single-bit / Gray CDC immunity (universal for all widths w):
+theorem metastableSample_iff_bitvec (d_old d_new q : BitVec w) :
+    MetastableSample d_old d_new q ↔ ((q ^^^ d_old) &amp;&amp;&amp; (q ^^^ d_new)) = 0#w
+
+theorem metastable_hamming_le1 (d_old d_new q : BitVec w)
+    (h_ham : HammingLe1 d_old d_new) (h_meta : MetastableSample d_old d_new q) :
+    q = d_old ∨ q = d_new
+
+-- Why binary counters fail &amp; why set_max_delay &lt;= T_fast_clk is mandatory on Gray buses:
+theorem binary_metastable_counterexample :
+    MetastableSample (3#3) (4#3) (7#3) ∧ (7#3 ≠ 3#3) ∧ (7#3 ≠ 4#3)
+theorem bus_skew_two_step_gray_counterexample :
+    MetastableSample (0#4) (3#4) (2#4) ∧ (2#4 ≠ 0#4) ∧ (2#4 ≠ 1#4) ∧ (2#4 ≠ 3#4)</pre>
+      </div>
+    </article>
+
+    <!-- 1. cdcforge_sync_ff -->
+    <article class="card" id="mod-sync">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>1. <code>cdcforge_sync_ff</code> — Parameterizable N-Stage Synchronizer</h3>
+          <p class="sub">Core multi-stage FF chain with explicit per-stage names (<code>sync_s0</code>, <code>sync_s1</code>, <code>sync_s2</code>) and target-specific FPGA vendor placement/preservation directives.</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">SNUG 2008 §4.1</span>
+          <span class="badge success">SyncFF.lean · RtlBridge.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>WIDTH=1, STAGES=2 (EFF 2..3), INIT_VAL='0, VENDOR="GENERIC"</code></div>
+        <div class="meta-kv"><span>VeloFormal:</span> <code>2-cycle operation + vacuity + 6-way SLEC</code></div>
+        <div class="meta-kv"><span>Lean 4:</span> <code>∀ w, stages ≥ 2 + RtlSupportedStages</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 215" xmlns="http://www.w3.org/2000/svg">
+          <!-- Domain Divider -->
+          <line x1="175" y1="15" x2="175" y2="200" stroke="#475569" stroke-width="1.5" stroke-dasharray="6 5"/>
+          <text x="88" y="28" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700" class="sans">Async Input</text>
+          <text x="515" y="28" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700" class="sans">Destination Clock Domain (posedge dst_clk)</text>
+
+          <!-- Vendor Region Box -->
+          <rect x="200" y="42" width="600" height="122" rx="10" fill="rgba(52,211,153,0.06)" stroke="#34d399" stroke-dasharray="4 3"/>
+          <text x="500" y="59" text-anchor="middle" fill="#34d399" font-size="10.5">VENDOR Directives: XILINX ASYNC_REG="TRUE" | ACTEL/RTG4/LATTICE/GOWIN syn_preserve=1 + set_max_delay</text>
+
+          <!-- Async wire -->
+          <line x1="25" y1="100" x2="225" y2="100" stroke="#38bdf8" stroke-width="2.4" marker-end="url(#arr-sky)"/>
+          <text x="95" y="90" text-anchor="middle" fill="#e2e8f0" font-size="11.5">d_async [W-1:0]</text>
+
+          <!-- Stage 0 FF -->
+          <rect x="232" y="70" width="126" height="68" rx="6" fill="#162238" stroke="#fbbf24" stroke-width="1.8"/>
+          <polygon points="232,118 244,124 232,130" fill="#34d399"/>
+          <text x="295" y="92" text-anchor="middle" fill="#fbbf24" font-size="11.5" font-weight="700">sync_s0</text>
+          <text x="295" y="109" text-anchor="middle" fill="#94a3b8" font-size="10">Metastable</text>
+          <text x="295" y="123" text-anchor="middle" fill="#94a3b8" font-size="10">resolution</text>
+
+          <!-- Arrow 0->1 -->
+          <line x1="358" y1="100" x2="430" y2="100" stroke="#34d399" stroke-width="2.2" marker-end="url(#arr-em)"/>
+          <text x="394" y="90" text-anchor="middle" fill="#fbbf24" font-size="9.5">t_route</text>
+
+          <!-- Stage 1 FF -->
+          <rect x="436" y="70" width="126" height="68" rx="6" fill="#162238" stroke="#34d399" stroke-width="1.8"/>
+          <polygon points="436,118 448,124 436,130" fill="#34d399"/>
+          <text x="499" y="92" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">sync_s1</text>
+          <text x="499" y="109" text-anchor="middle" fill="#e2e8f0" font-size="10">Settled 2FF</text>
+          <text x="499" y="123" text-anchor="middle" fill="#94a3b8" font-size="10">if STAGES==2</text>
+
+          <!-- Arrow 1->2 -->
+          <line x1="562" y1="100" x2="634" y2="100" stroke="#34d399" stroke-width="2.2" stroke-dasharray="4 3" marker-end="url(#arr-em)"/>
+          <text x="598" y="90" text-anchor="middle" fill="#a78bfa" font-size="9.5">STAGES≥3</text>
+
+          <!-- Stage 2 FF -->
+          <rect x="640" y="70" width="126" height="68" rx="6" fill="#162238" stroke="#a78bfa" stroke-width="1.8" stroke-dasharray="4 2"/>
+          <polygon points="640,118 652,124 640,130" fill="#34d399"/>
+          <text x="703" y="92" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">sync_s2</text>
+          <text x="703" y="109" text-anchor="middle" fill="#e2e8f0" font-size="10">RTG4/RTAX</text>
+          <text x="703" y="123" text-anchor="middle" fill="#94a3b8" font-size="10">&gt;125 MHz</text>
+
+          <!-- q_sync out -->
+          <line x1="766" y1="100" x2="858" y2="100" stroke="#34d399" stroke-width="2.4" marker-end="url(#arr-em)"/>
+          <text x="816" y="88" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">q_sync</text>
+
+          <!-- Clock & Reset buses -->
+          <path d="M 190 184 L 640 184 L 640 124" fill="none" stroke="#34d399" stroke-width="1.5"/>
+          <path d="M 232 124 L 216 124 L 216 184 M 436 124 L 420 124 L 420 184" fill="none" stroke="#34d399" stroke-width="1.5"/>
+          <text x="205" y="198" fill="#34d399" font-size="11">dst_clk</text>
+
+          <path d="M 295 152 L 295 138 M 499 152 L 499 138 M 703 152 L 703 138 M 295 152 L 755 152" fill="none" stroke="#f87171" stroke-width="1.5"/>
+          <text x="762" y="156" fill="#f87171" font-size="11">dst_rst_n (async INIT_VAL)</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 Proofs</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_sync_ff.sv · contracts/cdcforge_sync_ff.vfc · lean/CDCForge/SyncFF.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_sync_ff #(
+    .WIDTH    (1),
+    .STAGES   (3),         // EFF_STAGES clamps STAGES&lt;2 to 2; RTL wires 2 or 3 named FFs
+    .INIT_VAL (1'b0),
+    .VENDOR   ("RTG4")     // XILINX | ACTEL | RTG4 | RTAX | LATTICE | GOWIN | GENERIC
+) u_flag_sync (
+    .dst_clk   (dst_clk),
+    .dst_rst_n (dst_rst_n),
+    .d_async   (src_flag),
+    .q_sync    (dst_flag_sync)
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>contract CdcForgeSyncFf for cdcforge_sync_ff {
+    clock posedge dst_clk;
+    reset when !dst_rst_n;
+
+    operation capture_high when d_async == 1 {
+        ensure propagates_2ff after 2 cycles: q_sync == 1;
+    }
+    operation capture_low when d_async == 0 {
+        ensure propagates_2ff_low after 2 cycles: q_sync == 0;
+    }
+    cover reaches_high: q_sync == 1;
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- SyncFF.lean (∀ w : Nat, ∀ stages ≥ 2) &amp; RtlBridge.lean:
+def RtlSupportedStages (stages : Nat) : Prop := stages = 2 ∨ stages = 3
+theorem sync_ff_rtl_supported_stages : RtlSupportedStages 2 ∧ RtlSupportedStages 3
+
+theorem sync_async_reset_immediate (hst : stages ≥ 2) (initVal : BitVec w) :
+    s₂.qSync hst = initVal ∧ ∀ k : Fin stages, s₂.regs k = initVal
+
+theorem sync_metastable_single_bit_safe :
+    HammingLe1 (pendingOld.getD val) val → sampleWindow q0 → q0 = old ∨ q0 = val
+
+theorem sync_settled_capture_latency : SettledTicks hst initVal v stages s₀ s₁ → s₁.qSync hst = v
+theorem sync_transition_capture_latency : ... → s₂.qSync hst = v  -- ≤ stages + 1 ticks</pre></div>
+      </div>
+    </article>
+
+    <!-- 2. cdcforge_reset_sync -->
+    <article class="card" id="mod-reset">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>2. <code>cdcforge_reset_sync</code> — Async-Assert, Sync-Deassert Reset Bridge</h3>
+          <p class="sub">Ties <code>d_async = 1'b1</code> and routes <code>arst_n</code> to the asynchronous preset/clear pin of <code>cdcforge_sync_ff</code>: immediate assertion, glitch-free recovery-hardened deassertion.</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">SNUG 2003 / 2008</span>
+          <span class="badge success">ResetSync.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>STAGES=2, VENDOR="GENERIC"</code></div>
+        <div class="meta-kv"><span>Ports:</span> <code>dst_clk, arst_n, srst_n</code></div>
+        <div class="meta-kv"><span>Lean 4 Model:</span> <code>recoveryPending (Fix C3) =&gt; ≤ STAGES + 1 release bound</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 210" xmlns="http://www.w3.org/2000/svg">
+          <!-- Left: Schematic -->
+          <rect x="16" y="18" width="445" height="174" rx="10" fill="#111b2e" stroke="#2a3a57"/>
+          <text x="32" y="40" fill="#34d399" font-size="12" font-weight="700" class="sans">Schematic (cdcforge_sync_ff wrapper)</text>
+
+          <rect x="34" y="78" width="46" height="28" rx="5" fill="#162238" stroke="#38bdf8"/>
+          <text x="57" y="96" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">1'b1</text>
+          <line x1="80" y1="92" x2="128" y2="92" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+          <rect x="134" y="64" width="90" height="58" rx="6" fill="#162238" stroke="#34d399" stroke-width="1.6"/>
+          <text x="179" y="88" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">sync_s0</text>
+          <text x="179" y="106" text-anchor="middle" fill="#94a3b8" font-size="9.5">D = 1'b1</text>
+          <line x1="224" y1="92" x2="262" y2="92" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)"/>
+
+          <rect x="268" y="64" width="90" height="58" rx="6" fill="#162238" stroke="#34d399" stroke-width="1.6"/>
+          <text x="313" y="88" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">sync_s1..N</text>
+          <text x="313" y="106" text-anchor="middle" fill="#94a3b8" font-size="9.5">Glitch filter</text>
+          <line x1="358" y1="92" x2="405" y2="92" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)"/>
+          <text x="432" y="96" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">srst_n</text>
+
+          <!-- Async clear arst_n -->
+          <path d="M 38 158 L 313 158 L 313 122 M 179 158 L 179 122" fill="none" stroke="#f87171" stroke-width="1.8"/>
+          <text x="42" y="149" fill="#f87171" font-size="11" font-weight="700">arst_n (Async CLR -> INIT_VAL=0)</text>
+
+          <!-- Right: Timing diagram -->
+          <rect x="478" y="18" width="386" height="174" rx="10" fill="#111b2e" stroke="#2a3a57"/>
+          <text x="494" y="40" fill="#38bdf8" font-size="12" font-weight="700" class="sans">Waveforms: Immediate Assert, Sync Release</text>
+
+          <!-- Clock edges -->
+          <path d="M 555 68 L 575 68 L 575 56 L 595 56 L 595 68 L 615 68 L 615 56 L 635 56 L 635 68 L 655 68 L 655 56 L 675 56 L 675 68 L 695 68 L 695 56 L 715 56 L 715 68 L 735 68 L 735 56 L 755 56 L 755 68 L 775 68 L 775 56 L 795 56 L 795 68 L 835 68" fill="none" stroke="#94a3b8" stroke-width="1.4"/>
+          <text x="494" y="66" fill="#94a3b8" font-size="10.5">dst_clk</text>
+
+          <!-- arst_n -->
+          <path d="M 555 92 L 585 92 L 588 108 L 662 108 L 665 92 L 835 92" fill="none" stroke="#f87171" stroke-width="2"/>
+          <text x="494" y="103" fill="#f87171" font-size="10.5">arst_n</text>
+
+          <!-- srst_n -->
+          <path d="M 555 130 L 588 130 L 588 148 L 775 148 L 775 130 L 835 130" fill="none" stroke="#34d399" stroke-width="2"/>
+          <text x="494" y="143" fill="#34d399" font-size="10.5">srst_n</text>
+
+          <line x1="588" y1="88" x2="588" y2="156" stroke="#fbbf24" stroke-dasharray="3 2"/>
+          <text x="588" y="172" text-anchor="middle" fill="#fbbf24" font-size="9.5">Async drop (0 ns)</text>
+          <text x="775" y="172" text-anchor="middle" fill="#34d399" font-size="9.5">Clean release (≤ STAGES+1 edges)</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 Proofs</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_reset_sync.sv · contracts/cdcforge_reset_sync.vfc · lean/CDCForge/ResetSync.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_reset_sync #(
+    .STAGES (2),
+    .VENDOR ("GOWIN")
+) u_rst_b (
+    .dst_clk (clk_b),
+    .arst_n  (ext_rst_n &amp;&amp; pll_locked), // async assertion permitted
+    .srst_n  (rst_b_n)                  // safe synchronized reset for clk_b FFs
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>contract CdcForgeResetSync for cdcforge_reset_sync {
+    clock posedge dst_clk;
+    invariant async_assert_immediate: !arst_n =&gt; !srst_n;
+    invariant no_premature_release:   prev(!arst_n) =&gt; !srst_n;
+
+    operation release_after_reset when arst_n == 1 {
+        ensure deasserts_cleanly after 2 cycles: !arst_n || prev(!arst_n) || srst_n == 1;
+    }
+    cover reset_asserted: !srst_n;
+    cover reset_released: srst_n == 1;
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- ResetSync.lean (models recovery/removal metastability via recoveryPending):
+theorem async_assert_immediate : s.arstN = false → s.srstN hst = false
+theorem monotonic_glitch_free_release :
+    ResetSyncInv s₁ → s₁.srstN hst = true → s₁.arstN = true → ResetSyncStep hst s₁ .dstTick s₂ →
+    s₂.arstN = true ∧ s₂.srstN hst = true
+theorem no_premature_release (k &lt; stages) :
+    (s₀.arstN = true ∧ ∀ idx, s₀.regs idx = false) → ResetDstTicks hst k s₀ s₁ → s₁.srstN hst = false
+theorem clean_release_bounded :
+    ResetSyncInv s₀ → s₀.arstN = true → ResetDstTicks hst (stages + 1) s₀ s₁ → s₁.srstN hst = true</pre></div>
+      </div>
+    </article>
+
+    <!-- 3. cdcforge_pulse_sync (END-TO-END CAMEO + VF-LEAN FLAGSHIP) -->
+    <article class="card" id="mod-pulse">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>3. <code>cdcforge_pulse_sync</code> — Closed-Loop Toggle Pulse Synchronizer (Cameo + <code>vf-lean</code> Flagship)</h3>
+          <p class="sub">Transfers single-cycle pulses fast→slow or slow→fast with zero pulse drop via closed-loop XOR busy gating. Verified end-to-end across VFC, Cameo.Formal <code>@lean</code>, generated <code>PulseSyncRtl.lean</code>, <code>RtlBridge.lean</code>, and signed <code>.vfcert</code>.</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">SNUG 2008 §5.2</span>
+          <span class="badge accent">Cameo @lean + .vfcert</span>
+          <span class="badge success">PulseSync.lean + RtlBridge.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Invariant:</span> <code>src_busy = src_toggle ^ src_ack_sync</code></div>
+        <div class="meta-kv"><span>rtl_hash:</span> <code>f277da9ae2e6a52b4c79683a9eb1f684</code></div>
+        <div class="meta-kv"><span>Lean Axioms:</span> <code>[propext, Classical.choice, Quot.sound]</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 250" xmlns="http://www.w3.org/2000/svg">
+          <line x1="440" y1="14" x2="440" y2="236" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 5"/>
+          <text x="220" y="28" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700" class="sans">Source Domain (src_clk / src_rst_n)</text>
+          <text x="660" y="28" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" class="sans">Destination Domain (dst_clk / dst_rst_n)</text>
+
+          <!-- Source side -->
+          <text x="24" y="68" fill="#e2e8f0" font-size="11">src_pulse</text>
+          <line x1="92" y1="64" x2="146" y2="64" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+          <rect x="152" y="48" width="128" height="46" rx="7" fill="#162238" stroke="#38bdf8" stroke-width="1.6"/>
+          <text x="216" y="68" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">Toggle Gate</text>
+          <text x="216" y="84" text-anchor="middle" fill="#94a3b8" font-size="9.5">pulse &amp;&amp; !src_busy</text>
+
+          <line x1="280" y1="71" x2="314" y2="71" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)"/>
+          <rect x="320" y="48" width="96" height="46" rx="7" fill="#162238" stroke="#38bdf8" stroke-width="1.8"/>
+          <text x="368" y="75" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700">src_toggle</text>
+
+          <!-- Forward Crossing -->
+          <line x1="416" y1="71" x2="478" y2="71" stroke="#fbbf24" stroke-width="2.4" marker-end="url(#arr-amb)"/>
+          <rect x="484" y="46" width="126" height="50" rx="8" fill="#162238" stroke="#34d399" stroke-width="1.8"/>
+          <text x="547" y="68" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">u_fwd_sync</text>
+          <text x="547" y="84" text-anchor="middle" fill="#94a3b8" font-size="10">STAGES FF chain</text>
+
+          <!-- Destination edge detect -->
+          <line x1="610" y1="71" x2="660" y2="71" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)"/>
+          <rect x="666" y="46" width="106" height="50" rx="7" fill="#162238" stroke="#34d399" stroke-width="1.6"/>
+          <text x="719" y="68" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700">dst_toggle_d</text>
+          <text x="719" y="84" text-anchor="middle" fill="#94a3b8" font-size="9.5">&amp; XOR -&gt; dst_pulse</text>
+
+          <line x1="772" y1="71" x2="845" y2="71" stroke="#34d399" stroke-width="2.4" marker-end="url(#arr-em)"/>
+          <text x="814" y="59" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">dst_pulse</text>
+
+          <!-- Feedback path -->
+          <path d="M 634 71 L 634 156 L 416 156" fill="none" stroke="#a78bfa" stroke-width="2.2" marker-end="url(#arr-vio)"/>
+          <text x="646" y="138" fill="#a78bfa" font-size="10.5">dst_toggle_sync feedback</text>
+
+          <rect x="284" y="131" width="126" height="50" rx="8" fill="#162238" stroke="#a78bfa" stroke-width="1.8"/>
+          <text x="347" y="153" text-anchor="middle" fill="#a78bfa" font-size="11" font-weight="700">u_ack_sync</text>
+          <text x="347" y="169" text-anchor="middle" fill="#94a3b8" font-size="10">STAGES FF chain</text>
+
+          <line x1="284" y1="156" x2="232" y2="156" stroke="#a78bfa" stroke-width="2" marker-end="url(#arr-vio)"/>
+          <rect x="116" y="133" width="110" height="46" rx="7" fill="#162238" stroke="#f87171" stroke-width="1.6"/>
+          <text x="171" y="153" text-anchor="middle" fill="#f87171" font-size="11" font-weight="700">src_busy</text>
+          <text x="171" y="169" text-anchor="middle" fill="#e2e8f0" font-size="9.5">tog ^ ack_sync</text>
+
+          <path d="M 368 94 L 368 112 L 171 112 L 171 128" fill="none" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arr-sky)"/>
+          <line x1="116" y1="156" x2="34" y2="156" stroke="#f87171" stroke-width="2" marker-end="url(#arr-vio)"/>
+          <text x="65" y="146" text-anchor="middle" fill="#f87171" font-size="10.5">src_busy out</text>
+
+          <rect x="24" y="198" width="832" height="32" rx="7" fill="#0f1829" stroke="#2a3a57"/>
+          <text x="440" y="218" text-anchor="middle" fill="#e2e8f0" font-size="10.8">Conservation Law: ackCnt[stages-1] ≤ dstCnt ≤ fwdCnt[stages-1] ≤ srcCnt ≤ ackCnt[stages-1] + 1   (max 1 pulse in flight)</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VFC + Cameo @lean</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 + RtlBridge</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_pulse_sync.sv · lean/specs/cdcforge_pulse_sync.cameo · lean/CDCForge/RtlBridge.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_pulse_sync #(.STAGES(2), .VENDOR("GENERIC")) u_psync (
+    .src_clk   (clk_a),
+    .src_rst_n (rst_a_n),
+    .src_pulse (evt_strobe_a),
+    .src_busy  (evt_busy_a),    // Backpressure: do not pulse while busy == 1
+    .dst_clk   (clk_b),
+    .dst_rst_n (rst_b_n),
+    .dst_pulse (evt_strobe_b)   // Clean 1-cycle dst_clk pulse
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>// Cameo.Formal binding (lean/specs/cdcforge_pulse_sync.cameo -&gt; cdcforge_pulse_sync.vfcert):
+@contract(module = "cdcforge_pulse_sync", clock = "posedge dst_clk", reset = "!dst_rst_n")
+fn PulseSyncLeanSpec() {
+    @invariant
+    @lean(label = "pulse_out_clean", theorem = "CDCForge.no_spurious_dst_pulse")
+    let no_spurious = (!dst_rst_n) =&gt; !dst_pulse
+
+    @lean(label = "pulse_cons",      theorem = "CDCForge.pulse_conservation")
+    @lean(label = "busy_quiescent",  theorem = "CDCForge.no_toggle_when_busy")
+    @lean(label = "idle_quiescent",  theorem = "CDCForge.no_toggle_when_idle")
+    @lean(label = "reset_asym_safe", theorem = "CDCForge.asymmetric_reset_release_safe")
+    @lean(label = "dst_liveness",    theorem = "CDCForge.pulse_liveness_dst_decreases")
+    let verified_in_lean4 = true
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- PulseSync.lean (∀ stages ≥ 2):
+theorem pulse_conservation : s.dstEmitted ≤ s.srcAccepted ∧ s.srcAccepted ≤ s.dstEmitted + 1
+theorem no_toggle_when_busy (hbusy : s₁.srcBusy hst = true) : s₂.srcToggle = s₁.srcToggle
+theorem no_spurious_dst_pulse : s₂.dstPulse = true → s₁.dstToggleSync hst ≠ s₁.dstToggleD
+theorem asymmetric_reset_release_safe : PulseSyncInv hst s₂ ∧ s₂.srcRstN = true ∧ s₂.dstRstN = true
+theorem pulse_liveness_dst_decreases : pulseSyncMeasure s₂ &lt; pulseSyncMeasure s₁
+
+-- RtlBridge.lean (links auto-emitted raw SV PulseSyncRtl.next to pulseBothUpdate):
+theorem pulse_sync_rtl_matches_both_update : ... →
+    a'.srcToggle = bitvec1ToBool s'.src_toggle ∧ a'.dstPulse = bitvec1ToBool s'.dst_pulse ∧ ...</pre></div>
+      </div>
+    </article>
+
+    <!-- 4. cdcforge_gray_sync -->
+    <article class="card" id="mod-gray">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>4. <code>cdcforge_gray_sync</code> — Registered Gray-Code Counter Synchronizer</h3>
+          <p class="sub">Enforces Clifford Cummings' golden rule: compute <code>(bin_next &gt;&gt; 1) ^ bin_next</code> and <strong>register <code>src_gray</code> in <code>src_clk</code> BEFORE crossing</strong>, eliminating combinational glitch hazards.</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">SNUG 2002 / 2008 §5.5</span>
+          <span class="badge success">Gray.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>WIDTH=4, STAGES=2, VENDOR="GENERIC"</code></div>
+        <div class="meta-kv"><span>Ports:</span> <code>src_inc, src_bin, src_gray, dst_gray, dst_bin</code></div>
+        <div class="meta-kv"><span>Lean 4:</span> <code>Universal bijection &amp; Hamming ≤ 1 for ALL w : Nat</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 205" xmlns="http://www.w3.org/2000/svg">
+          <line x1="418" y1="14" x2="418" y2="190" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 5"/>
+          <text x="208" y="28" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700" class="sans">Source Domain (src_clk)</text>
+          <text x="648" y="28" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" class="sans">Destination Domain (dst_clk)</text>
+
+          <rect x="24" y="64" width="110" height="58" rx="7" fill="#162238" stroke="#38bdf8" stroke-width="1.6"/>
+          <text x="79" y="88" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700">+ src_inc</text>
+          <text x="79" y="106" text-anchor="middle" fill="#38bdf8" font-size="10">bin_next FF</text>
+          <line x1="134" y1="93" x2="170" y2="93" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+          <rect x="176" y="64" width="102" height="58" rx="7" fill="#162238" stroke="#38bdf8" stroke-width="1.6"/>
+          <text x="227" y="88" text-anchor="middle" fill="#e2e8f0" font-size="10.5">(b &gt;&gt; 1) ^ b</text>
+          <text x="227" y="106" text-anchor="middle" fill="#94a3b8" font-size="9.5">Bin-&gt;Gray</text>
+          <line x1="278" y1="93" x2="310" y2="93" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)"/>
+
+          <rect x="316" y="58" width="84" height="70" rx="7" fill="#162238" stroke="#fbbf24" stroke-width="1.8"/>
+          <text x="358" y="86" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">src_gray</text>
+          <text x="358" y="105" text-anchor="middle" fill="#e2e8f0" font-size="9.5">REGISTERED</text>
+          <text x="358" y="119" text-anchor="middle" fill="#34d399" font-size="9">No Comb Glitch</text>
+
+          <line x1="400" y1="93" x2="454" y2="93" stroke="#fbbf24" stroke-width="2.4" marker-end="url(#arr-amb)"/>
+          <text x="427" y="82" text-anchor="middle" fill="#fbbf24" font-size="9.5">Δ ≤ 1b</text>
+
+          <rect x="460" y="60" width="145" height="66" rx="8" fill="#162238" stroke="#34d399" stroke-width="1.8"/>
+          <text x="532" y="87" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">cdcforge_sync_ff</text>
+          <text x="532" y="105" text-anchor="middle" fill="#94a3b8" font-size="10">WIDTH=W, STAGES</text>
+          <line x1="605" y1="93" x2="646" y2="93" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)"/>
+
+          <rect x="652" y="64" width="124" height="58" rx="7" fill="#162238" stroke="#a78bfa" stroke-width="1.6"/>
+          <text x="714" y="87" text-anchor="middle" fill="#a78bfa" font-size="11" font-weight="700">grayToBin</text>
+          <text x="714" y="105" text-anchor="middle" fill="#e2e8f0" font-size="9.5">XOR suffix tree</text>
+
+          <line x1="776" y1="93" x2="848" y2="93" stroke="#34d399" stroke-width="2.2" marker-end="url(#arr-em)"/>
+          <text x="814" y="81" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">dst_bin</text>
+
+          <rect x="24" y="150" width="832" height="30" rx="6" fill="#0f1829" stroke="#2a3a57"/>
+          <text x="440" y="169" text-anchor="middle" fill="#e2e8f0" font-size="10.8">Constraint Requirement (CDC-SYNC-004): set_max_delay (max-skew ≤ 1 src_clk) — NEVER set_clock_groups -asynchronous</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 Proofs</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_gray_sync.sv · contracts/cdcforge_gray_sync.vfc · lean/CDCForge/Gray.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_gray_sync #(.WIDTH(8), .STAGES(2), .VENDOR("GENERIC")) u_cnt_cdc (
+    .src_clk   (clk_src),
+    .src_rst_n (rst_src_n),
+    .src_inc   (packet_tx_en),
+    .src_bin   (tx_cnt_src),
+    .src_gray  (/* optional */),
+    .dst_clk   (clk_dst),
+    .dst_rst_n (rst_dst_n),
+    .dst_gray  (/* optional */),
+    .dst_bin   (tx_cnt_dst)
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>contract CdcForgeGraySync for cdcforge_gray_sync {
+    clock posedge src_clk;
+    reset when !src_rst_n;
+    require aligned_dst_rst: dst_rst_n == src_rst_n;
+
+    invariant exact_gray_encoding: src_gray == ((src_bin &gt;&gt; 1) ^ src_bin);
+    invariant gray_adjacent_step:
+        prev(src_rst_n) =&gt; (((src_gray ^ prev(src_gray)) &amp; ((src_gray ^ prev(src_gray)) - 1)) == 0);
+    invariant bijective_decode: ((dst_bin &gt;&gt; 1) ^ dst_bin) == dst_gray;
+    invariant holds_when_idle:  prev(src_rst_n &amp;&amp; !src_inc) =&gt; (stable(src_bin) &amp;&amp; stable(src_gray));
+    cover synced_nonzero: unsigned(dst_bin) == 3;
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- Gray.lean (all proofs hold universally for ANY bit-width w : Nat):
+theorem binToGray_grayToBin (g : BitVec w) : binToGray (grayToBin g) = g
+theorem grayToBin_binToGray (b : BitVec w) : grayToBin (binToGray b) = b
+theorem binToGray_succ_hamming_le1 (b : BitVec w) : HammingLe1 (binToGray b) (binToGray (b + 1#w))
+theorem hamming_le1_iff_bittrick (a b : BitVec w) :
+    HammingLe1 a b ↔ ((a ^^^ b) &amp;&amp;&amp; ((a ^^^ b) - 1#w)) = 0#w
+theorem gray_sync_bijective_decode : binToGray (s.dstBin hst) = s.dstGray hst</pre></div>
+      </div>
+    </article>
+
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- TAB 3: PRIMITIVES 5-8                                                   -->
+  <!-- ======================================================================= -->
+  <section id="tab-data" class="tab-panel">
+
+    <!-- 5. cdcforge_mcp_reg -->
+    <article class="card" id="mod-mcp">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>5. <code>cdcforge_mcp_reg</code> — Multi-Cycle Path (MCP) Register Synchronizer</h3>
+          <p class="sub">Transfers an arbitrary <code>DATA_W</code>-bit word without a FIFO: only the 1-bit toggle crosses domains while <code>hold_reg</code> stays strictly quiescent (note: <code>hold_reg</code> intentionally has <strong>no async reset</strong> to eliminate RDC paths).</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">SNUG 2008 §5.6</span>
+          <span class="badge success">McpReg.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>DATA_W=32, STAGES=2, VENDOR="GENERIC"</code></div>
+        <div class="meta-kv"><span>Source IF:</span> <code>src_valid / src_ready / src_data</code></div>
+        <div class="meta-kv"><span>Dest IF:</span> <code>dst_valid (pulse) / dst_data</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 230" xmlns="http://www.w3.org/2000/svg">
+          <line x1="435" y1="14" x2="435" y2="216" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 5"/>
+          <text x="215" y="28" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700" class="sans">Source Domain (src_clk)</text>
+          <text x="655" y="28" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" class="sans">Destination Domain (dst_clk)</text>
+
+          <!-- hold_reg (wide data path) -->
+          <rect x="135" y="48" width="175" height="50" rx="8" fill="#162238" stroke="#38bdf8" stroke-width="2"/>
+          <text x="222" y="69" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">hold_reg [DATA_W-1:0]</text>
+          <text x="222" y="86" text-anchor="middle" fill="#fbbf24" font-size="9.5">En: valid&amp;&amp;ready (NO async rst)</text>
+          <line x1="36" y1="73" x2="128" y2="73" stroke="#38bdf8" stroke-width="2.6" marker-end="url(#arr-sky)"/>
+          <text x="80" y="62" text-anchor="middle" fill="#e2e8f0" font-size="10.5">src_data</text>
+
+          <!-- Quiescent bus crossing -->
+          <line x1="310" y1="73" x2="646" y2="73" stroke="#38bdf8" stroke-width="3" stroke-dasharray="8 3" marker-end="url(#arr-sky)"/>
+          <text x="530" y="61" text-anchor="middle" fill="#38bdf8" font-size="10.5">Quiescent Multi-Cycle Bus (frozen while busy)</text>
+
+          <!-- dst_data FF -->
+          <rect x="652" y="48" width="136" height="50" rx="8" fill="#162238" stroke="#34d399" stroke-width="2"/>
+          <text x="720" y="69" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">dst_data</text>
+          <text x="720" y="86" text-anchor="middle" fill="#e2e8f0" font-size="9.5">En: dst_load (pulse)</text>
+          <line x1="788" y1="73" x2="854" y2="73" stroke="#34d399" stroke-width="2.6" marker-end="url(#arr-em)"/>
+
+          <!-- Request toggle & sync -->
+          <rect x="135" y="122" width="128" height="44" rx="7" fill="#162238" stroke="#38bdf8" stroke-width="1.6"/>
+          <text x="199" y="148" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700">src_req_tog</text>
+          <line x1="263" y1="144" x2="465" y2="144" stroke="#fbbf24" stroke-width="2.2" marker-end="url(#arr-amb)"/>
+
+          <rect x="472" y="120" width="124" height="48" rx="8" fill="#162238" stroke="#34d399" stroke-width="1.6"/>
+          <text x="534" y="141" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">u_req_sync</text>
+          <text x="534" y="157" text-anchor="middle" fill="#94a3b8" font-size="9.5">2/3-FF</text>
+
+          <line x1="596" y1="144" x2="646" y2="144" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)"/>
+          <rect x="652" y="120" width="136" height="48" rx="7" fill="#162238" stroke="#34d399" stroke-width="1.6"/>
+          <text x="720" y="141" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-weight="700">dst_ack_tog</text>
+          <text x="720" y="157" text-anchor="middle" fill="#34d399" font-size="9.5">dst_load -&gt; dst_valid</text>
+
+          <!-- Capture enable arrow up -->
+          <line x1="720" y1="120" x2="720" y2="104" stroke="#34d399" stroke-width="1.8" marker-end="url(#arr-em)"/>
+
+          <!-- Ack back to src -->
+          <path d="M 720 168 L 720 198 L 410 198" fill="none" stroke="#a78bfa" stroke-width="2" marker-end="url(#arr-vio)"/>
+          <rect x="280" y="177" width="124" height="40" rx="7" fill="#162238" stroke="#a78bfa" stroke-width="1.6"/>
+          <text x="342" y="201" text-anchor="middle" fill="#a78bfa" font-size="11" font-weight="700">u_ack_sync</text>
+          <line x1="280" y1="198" x2="180" y2="198" stroke="#a78bfa" stroke-width="2" marker-end="url(#arr-vio)"/>
+          <text x="98" y="202" text-anchor="middle" fill="#38bdf8" font-size="10.5">src_ready = rst &amp;&amp; ~(req^ack)</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 Proofs</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_mcp_reg.sv · contracts/cdcforge_mcp_reg.vfc · lean/CDCForge/McpReg.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_mcp_reg #(.DATA_W(32), .STAGES(2), .VENDOR("GENERIC")) u_cfg_mcp (
+    .src_clk   (clk_ctrl),
+    .src_rst_n (rst_ctrl_n),
+    .src_valid (cfg_wr_valid),
+    .src_ready (cfg_wr_ready),
+    .src_data  (cfg_wr_word),
+    .dst_clk   (clk_core),
+    .dst_rst_n (rst_core_n),
+    .dst_valid (cfg_core_pulse), // 1-cycle valid strobe when dst_data updates
+    .dst_data  (cfg_core_word)
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>contract CdcForgeMcpReg for cdcforge_mcp_reg {
+    clock posedge src_clk;
+    reset when !src_rst_n;
+    require aligned_dst_rst: dst_rst_n == src_rst_n;
+
+    invariant ready_definition:         src_ready == (src_rst_n &amp;&amp; !(src_req_tog ^ src_ack_sync));
+    invariant hold_reg_stable_when_busy: prev(src_rst_n &amp;&amp; !src_ready) =&gt; stable(hold_reg);
+    invariant capture_data_integrity:    (prev(src_rst_n) &amp;&amp; !stable(dst_data)) =&gt; (dst_data == prev(hold_reg));
+    invariant dst_valid_data_matches_hold:
+        (prev(src_rst_n) &amp;&amp; !prev(dst_valid) &amp;&amp; dst_valid) =&gt; (dst_data == prev(hold_reg));
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- McpReg.lean (∀ dw : Nat, ∀ stages ≥ 2):
+theorem hold_reg_quiescent_at_capture :
+    s.srcRstN = true → s.dstLoad hst = true → s.srcReady hst = false
+theorem hold_reg_stable_when_busy :
+    s₁.srcReady hst = false → McpRegStep hst s₁ (.srcTick, v, d) s₂ → s₂.holdReg = s₁.holdReg
+theorem mcp_channel_refinement :
+    s.srcLog = s.dstLog ++ (if s.dstCnt &lt; s.srcCnt then [s.holdReg] else []) ∧
+    (s.dstValid = true → s.dstLog.getLast? = some s.dstData)
+theorem mcp_unilateral_reset_hazard : ...  -- shows resetting src_rst_n alone creates phantom dstLoad!</pre></div>
+      </div>
+    </article>
+
+    <!-- 6. cdcforge_bus_mailbox -->
+    <article class="card" id="mod-mailbox">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>6. <code>cdcforge_bus_mailbox</code> — Backpressured Ready/Valid CDC Mailbox</h3>
+          <p class="sub">1-entry AXI-Stream CDC bridge. Unlike <code>cdcforge_mcp_reg</code> (which releases ack upon capture), the mailbox holds <code>dst_valid</code> and <code>dst_data</code> stable and withholds <code>dst_ack_tog</code> until downstream asserts <code>dst_valid &amp;&amp; dst_ready</code>.</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">SNUG 2008 §5.6 + AXI-Stream</span>
+          <span class="badge success">BusMailbox.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>DATA_W=32, STAGES=2, VENDOR="GENERIC"</code></div>
+        <div class="meta-kv"><span>Contract:</span> <code>AXI-Stream Stability: (dst_valid &amp;&amp; !dst_ready) ⇒ dst_valid &amp;&amp; stable(dst_data)</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 230" xmlns="http://www.w3.org/2000/svg">
+          <line x1="420" y1="14" x2="420" y2="216" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 5"/>
+          <text x="210" y="28" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700" class="sans">AXI-Stream Source (src_clk)</text>
+          <text x="650" y="28" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" class="sans">AXI-Stream Destination (dst_clk + Backpressure)</text>
+
+          <rect x="128" y="48" width="175" height="50" rx="8" fill="#162238" stroke="#38bdf8" stroke-width="2"/>
+          <text x="215" y="69" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">msg_reg [DATA_W-1:0]</text>
+          <text x="215" y="86" text-anchor="middle" fill="#fbbf24" font-size="9.5">Frozen until dst accepts!</text>
+          <line x1="28" y1="73" x2="122" y2="73" stroke="#38bdf8" stroke-width="2.4" marker-end="url(#arr-sky)"/>
+          <text x="74" y="62" text-anchor="middle" fill="#e2e8f0" font-size="10.5">src_data</text>
+
+          <line x1="303" y1="73" x2="612" y2="73" stroke="#38bdf8" stroke-width="3" stroke-dasharray="8 3" marker-end="url(#arr-sky)"/>
+          <text x="515" y="61" text-anchor="middle" fill="#38bdf8" font-size="10.5">msg_reg held across full stall</text>
+
+          <rect x="618" y="44" width="150" height="60" rx="8" fill="#162238" stroke="#34d399" stroke-width="2"/>
+          <text x="693" y="67" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">dst_data / dst_valid</text>
+          <text x="693" y="85" text-anchor="middle" fill="#fbbf24" font-size="9.5">Stall: valid &amp;&amp; !ready</text>
+          <line x1="768" y1="62" x2="854" y2="62" stroke="#34d399" stroke-width="2.4" marker-end="url(#arr-em)"/>
+          <line x1="854" y1="88" x2="774" y2="88" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-amb)"/>
+          <text x="818" y="80" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="700">dst_ready</text>
+
+          <!-- Ack gate box -->
+          <rect x="448" y="122" width="122" height="46" rx="8" fill="#162238" stroke="#34d399" stroke-width="1.6"/>
+          <text x="509" y="142" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">u_req_sync</text>
+          <text x="509" y="158" text-anchor="middle" fill="#94a3b8" font-size="9.5">dst_pending</text>
+
+          <line x1="262" y1="145" x2="442" y2="145" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-amb)"/>
+          <rect x="128" y="124" width="134" height="42" rx="7" fill="#162238" stroke="#38bdf8" stroke-width="1.6"/>
+          <text x="195" y="149" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700">src_req_tog</text>
+
+          <rect x="618" y="122" width="180" height="48" rx="8" fill="#162238" stroke="#a78bfa" stroke-width="1.8"/>
+          <text x="708" y="143" text-anchor="middle" fill="#a78bfa" font-size="11" font-weight="700">dst_ack_tog</text>
+          <text x="708" y="159" text-anchor="middle" fill="#e2e8f0" font-size="9.5">Toggles ONLY on dst_valid &amp;&amp; dst_ready</text>
+          <line x1="570" y1="145" x2="612" y2="145" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)"/>
+
+          <path d="M 708 170 L 708 200 L 392 200" fill="none" stroke="#a78bfa" stroke-width="2" marker-end="url(#arr-vio)"/>
+          <rect x="258" y="180" width="128" height="38" rx="7" fill="#162238" stroke="#a78bfa" stroke-width="1.6"/>
+          <text x="322" y="203" text-anchor="middle" fill="#a78bfa" font-size="11" font-weight="700">u_ack_sync</text>
+          <line x1="258" y1="200" x2="180" y2="200" stroke="#a78bfa" stroke-width="2" marker-end="url(#arr-vio)"/>
+          <text x="95" y="204" text-anchor="middle" fill="#38bdf8" font-size="10.5">src_ready released</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 Proofs</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_bus_mailbox.sv · contracts/cdcforge_bus_mailbox.vfc · lean/CDCForge/BusMailbox.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_bus_mailbox #(.DATA_W(32), .STAGES(2), .VENDOR("GOWIN")) u_cmd_mbox (
+    .src_clk   (clk_c),
+    .src_rst_n (rst_c_n),
+    .src_valid (mbox_s_valid),
+    .src_ready (mbox_s_ready),
+    .src_data  (mbox_s_data),
+    .dst_clk   (clk_b),
+    .dst_rst_n (rst_b_n),
+    .dst_valid (mbox_m_valid),
+    .dst_ready (mbox_m_ready),   // downstream backpressure honored cleanly
+    .dst_data  (mbox_m_data)
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>contract CdcForgeBusMailbox for cdcforge_bus_mailbox {
+    clock posedge src_clk;
+    require steady_src_rst:  src_rst_n == 1;
+    require aligned_dst_rst: dst_rst_n == 1;
+
+    invariant ready_definition:          src_ready == (src_rst_n &amp;&amp; !(src_req_tog ^ src_ack_sync));
+    invariant msg_reg_stable_when_busy:  prev(src_rst_n &amp;&amp; !src_ready) =&gt; stable(msg_reg);
+    invariant dst_valid_data_integrity:  dst_valid =&gt; (dst_data == msg_reg);
+    invariant valid_ready_stability:
+        prev(src_rst_n &amp;&amp; dst_valid &amp;&amp; !dst_ready) =&gt; (dst_valid &amp;&amp; stable(dst_data));
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- BusMailbox.lean (∀ dw : Nat, ∀ stages ≥ 2):
+theorem msg_reg_quiescent_while_inflight :
+    (s₁.dstCnt &lt; s₁.srcCnt ∨ s₁.dstValid = true) → s₂.msgReg = s₁.msgReg
+theorem dst_valid_data_integrity : s.dstValid = true → s.dstData = s.msgReg
+theorem axi_stream_stability :
+    s₁.dstValid = true → BusMailboxStep hst s₁ (.dstTick, false, 0#dw, false) s₂ →
+    s₂.dstValid = true ∧ s₂.dstData = s₁.dstData
+theorem mailbox_refinement :
+    s.srcLog = s.dstLog ++ (if s.dstCnt &lt; s.srcCnt then [s.msgReg] else []) ∧ queue.length ≤ 1</pre></div>
+      </div>
+    </article>
+
+    <!-- 7. cdcforge_async_fifo -->
+    <article class="card" id="mod-fifo">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>7. <code>cdcforge_async_fifo</code> — Clifford Cummings Dual-Clock Async FIFO (Style #1)</h3>
+          <p class="sub">High-throughput streaming FIFO using <code>(ADDR_W+1)</code>-bit Gray pointers, Cummings' double-MSB-inverted full detector, dual-port LUTRAM/register storage, and reset-high <code>wfull</code> backpressure.</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">SNUG 2002 Style #1</span>
+          <span class="badge success">AsyncFifo.lean · RtlBridge.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>DATA_W=8, ADDR_W=3 (DEPTH=8), STAGES=2</code></div>
+        <div class="meta-kv"><span>rtl_hash:</span> <code>affca6f14a127e55f016835d41757686</code></div>
+        <div class="meta-kv"><span>Lean 4:</span> <code>Universal FIFO refinement for ∀ dw, aw ≥ 1, stages ≥ 2</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 265" xmlns="http://www.w3.org/2000/svg">
+          <line x1="440" y1="14" x2="440" y2="252" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 5"/>
+          <text x="218" y="28" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700" class="sans">Write Clock Domain (wclk / wrst_n)</text>
+          <text x="662" y="28" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" class="sans">Read Clock Domain (rclk / rrst_n)</text>
+
+          <!-- Shared Dual-Port RAM spanning center -->
+          <rect x="315" y="46" width="250" height="72" rx="10" fill="#111b2e" stroke="#a78bfa" stroke-width="2"/>
+          <text x="440" y="69" text-anchor="middle" fill="#a78bfa" font-size="12" font-weight="700" class="sans">Dual-Port Memory (mem [0:2^AW-1])</text>
+          <text x="440" y="88" text-anchor="middle" fill="#e2e8f0" font-size="10.2">Wr Port: waddr=wbin[AW-1:0], we=winc&amp;&amp;!wfull</text>
+          <text x="440" y="104" text-anchor="middle" fill="#34d399" font-size="10.2">FWFT Rd Port: rdata = mem[rbin[AW-1:0]]</text>
+
+          <line x1="210" y1="68" x2="309" y2="68" stroke="#38bdf8" stroke-width="2.4" marker-end="url(#arr-sky)"/>
+          <text x="255" y="59" text-anchor="middle" fill="#38bdf8" font-size="10.5">wdata</text>
+          <line x1="565" y1="84" x2="660" y2="84" stroke="#34d399" stroke-width="2.4" marker-end="url(#arr-em)"/>
+          <text x="615" y="75" text-anchor="middle" fill="#34d399" font-size="10.5">rdata (FWFT)</text>
+
+          <!-- Write Pointer & Full logic -->
+          <rect x="24" y="48" width="180" height="76" rx="8" fill="#162238" stroke="#38bdf8" stroke-width="1.8"/>
+          <text x="114" y="69" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">Write Ptrs [AW:0]</text>
+          <text x="114" y="86" text-anchor="middle" fill="#e2e8f0" font-size="10">wbin -&gt; wgray_next -&gt; wptr</text>
+          <text x="114" y="102" text-anchor="middle" fill="#fbbf24" font-size="9.5">wfull (rst-&gt;1!): == cummingsMask</text>
+          <text x="114" y="116" text-anchor="middle" fill="#f87171" font-size="9.5">waddr ≠ raddr when !wfull&amp;&amp;!rempty</text>
+
+          <!-- Read Pointer & Empty logic -->
+          <rect x="676" y="48" width="180" height="76" rx="8" fill="#162238" stroke="#34d399" stroke-width="1.8"/>
+          <text x="766" y="69" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">Read Ptrs [AW:0]</text>
+          <text x="766" y="86" text-anchor="middle" fill="#e2e8f0" font-size="10">rbin -&gt; rgray_next -&gt; rptr</text>
+          <text x="766" y="102" text-anchor="middle" fill="#fbbf24" font-size="9.5">rempty (rst-&gt;1!): == rq2_wptr</text>
+          <text x="766" y="116" text-anchor="middle" fill="#34d399" font-size="9.5">advance on rinc &amp;&amp; !rempty</text>
+
+          <!-- w2r Gray sync (Top-to-bottom left-to-right) -->
+          <path d="M 114 124 L 114 160 L 456 160" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)"/>
+          <rect x="462" y="138" width="150" height="44" rx="8" fill="#162238" stroke="#34d399" stroke-width="1.6"/>
+          <text x="537" y="157" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">u_sync_w2r</text>
+          <text x="537" y="173" text-anchor="middle" fill="#94a3b8" font-size="9.5">wptr -&gt; rq2_wptr</text>
+          <path d="M 612 160 L 766 160 L 766 130" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#arr-em)"/>
+
+          <!-- r2w Gray sync (right-to-left) -->
+          <path d="M 766 124 L 766 212 L 424 212" fill="none" stroke="#a78bfa" stroke-width="2" marker-end="url(#arr-vio)"/>
+          <rect x="268" y="190" width="150" height="44" rx="8" fill="#162238" stroke="#38bdf8" stroke-width="1.6"/>
+          <text x="343" y="209" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">u_sync_r2w</text>
+          <text x="343" y="225" text-anchor="middle" fill="#94a3b8" font-size="9.5">rptr -&gt; wq2_rptr</text>
+          <path d="M 268 212 L 70 212 L 70 130" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)"/>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 + RtlBridge</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_async_fifo.sv · contracts/cdcforge_async_fifo.vfc · lean/CDCForge/AsyncFifo.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_async_fifo #(
+    .DATA_W (16),
+    .ADDR_W (4),        // DEPTH = 2^4 = 16 entries
+    .STAGES (2),
+    .VENDOR ("GOWIN")
+) u_stream_fifo (
+    .wclk   (clk_b),   .wrst_n (rst_b_n), .winc (wr_en), .wdata (wr_word), .wfull  (fifo_full),
+    .rclk   (clk_c),   .rrst_n (rst_c_n), .rinc (rd_en), .rdata (rd_word), .rempty (fifo_empty)
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>contract CdcForgeAsyncFifo for cdcforge_async_fifo {
+    clock posedge wclk;
+    require steady_wrst:  wrst_n == 1;
+    require aligned_rrst: rrst_n == 1;
+
+    invariant wptr_gray_encoding: wptr == ((wbin &gt;&gt; 1) ^ wbin);
+    invariant rptr_gray_encoding: rptr == ((rbin &gt;&gt; 1) ^ rbin);
+    invariant occupancy_bounded:  (wbin - rbin) &lt;= 8;
+    invariant no_overflow:        prev(wrst_n &amp;&amp; wfull)  =&gt; (stable(wbin) &amp;&amp; stable(wptr));
+    invariant no_underflow:       prev(wrst_n &amp;&amp; rempty) =&gt; (stable(rbin) &amp;&amp; stable(rptr));
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- AsyncFifo.lean (∀ dw : Nat, ∀ aw ≥ 1, ∀ stages ≥ 2):
+theorem occupancy_bounded   : s.rBin ≤ s.wBin ∧ s.wBin ≤ s.rBin + 2 ^ aw
+theorem no_rw_slot_collision (hnf : s.wFull = false) (hne : s.rEmpty = false) : s.wAddr ≠ s.rAddr
+theorem async_fifo_queue_refinement : s.wLog = s.rLog ++ s.fifoContents ∧ s.rLog.length = s.rBin
+theorem unilateral_reset_breaks_invariant : ... -- resetting wrst_n alone breaks rBin ≤ wBin
+
+-- RtlBridge.lean (exact correspondence on generated AsyncFifoRtl.next, AW=3, DW=8):
+theorem async_fifo_rtl_wfull_iff_cummings (hwr : inp.wrst_n = 1#1) :
+    (AsyncFifoRtl.next s inp).wfull = 1#1 ↔ wbin_next = r2w_bin + BitVec.ofNat 4 (2 ^ 3)</pre></div>
+      </div>
+    </article>
+
+    <!-- 8. cdcforge_skid_buffer -->
+    <article class="card" id="mod-skid">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>8. <code>cdcforge_skid_buffer</code> — 2-Entry Registered Ping-Pong Gray Skid Buffer</h3>
+          <p class="sub">Zero-BRAM high-throughput alternative to the 1-entry mailbox: combines a 2-slot registered ping-pong Gray FIFO (<code>00→01→11→10</code>) with a registered destination output slice for full timing isolation and up to 3 buffered items.</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">SNUG 2002 (AW=1) + Skid Slice</span>
+          <span class="badge success">SkidBuffer.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>DATA_W=16, STAGES=2, VENDOR="GENERIC"</code></div>
+        <div class="meta-kv"><span>Footprint:</span> <code>2 × DATA_W FF slots + 1 output slice (0 BRAM)</code></div>
+        <div class="meta-kv"><span>Lean 4:</span> <code>3-entry AXI-Stream queue refinement &amp; liveness</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 225" xmlns="http://www.w3.org/2000/svg">
+          <line x1="415" y1="14" x2="415" y2="210" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 5"/>
+          <text x="208" y="28" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700" class="sans">Source Domain (src_clk)</text>
+          <text x="650" y="28" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" class="sans">Destination Domain (dst_clk)</text>
+
+          <!-- Input handshake -->
+          <text x="26" y="76" fill="#e2e8f0" font-size="10.5">src_valid/data</text>
+          <line x1="122" y1="72" x2="178" y2="72" stroke="#38bdf8" stroke-width="2.4" marker-end="url(#arr-sky)"/>
+          <line x1="178" y1="96" x2="128" y2="96" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)"/>
+          <text x="150" y="112" text-anchor="middle" fill="#38bdf8" font-size="10">src_ready=~wfull</text>
+
+          <!-- Ping-pong storage -->
+          <rect x="184" y="48" width="196" height="72" rx="9" fill="#162238" stroke="#a78bfa" stroke-width="2"/>
+          <text x="282" y="69" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">Ping-Pong Reg Slots</text>
+          <rect x="198" y="80" width="76" height="28" rx="5" fill="#111b2e" stroke="#38bdf8"/>
+          <text x="236" y="98" text-anchor="middle" fill="#e2e8f0" font-size="10.5">slot[0]</text>
+          <rect x="290" y="80" width="76" height="28" rx="5" fill="#111b2e" stroke="#34d399"/>
+          <text x="328" y="98" text-anchor="middle" fill="#e2e8f0" font-size="10.5">slot[1]</text>
+
+          <!-- Data across boundary -->
+          <line x1="380" y1="84" x2="546" y2="84" stroke="#a78bfa" stroke-width="2.4" marker-end="url(#arr-vio)"/>
+          <text x="480" y="74" text-anchor="middle" fill="#e2e8f0" font-size="10">slot[rbin[0]] mux</text>
+
+          <!-- Output Registered Slice -->
+          <rect x="552" y="48" width="166" height="72" rx="9" fill="#162238" stroke="#34d399" stroke-width="2"/>
+          <text x="635" y="69" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">Output Slice Reg</text>
+          <text x="635" y="87" text-anchor="middle" fill="#e2e8f0" font-size="10.5">dst_valid &amp; dst_data</text>
+          <text x="635" y="105" text-anchor="middle" fill="#94a3b8" font-size="9.5">rinc = ~rempty &amp;&amp; (~v||rdy)</text>
+
+          <line x1="718" y1="72" x2="852" y2="72" stroke="#34d399" stroke-width="2.4" marker-end="url(#arr-em)"/>
+          <text x="786" y="62" text-anchor="middle" fill="#34d399" font-size="10.5">dst_valid / data</text>
+          <line x1="852" y1="98" x2="724" y2="98" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-amb)"/>
+          <text x="786" y="114" text-anchor="middle" fill="#fbbf24" font-size="10.5">dst_ready</text>
+
+          <!-- Bottom 2-bit Gray pointer bridge -->
+          <rect x="184" y="146" width="534" height="50" rx="8" fill="#111b2e" stroke="#2a3a57"/>
+          <text x="451" y="167" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">2-Bit Gray Pointers (00 -&gt; 01 -&gt; 11 -&gt; 10) via u_sync_w2r &amp; u_sync_r2w</text>
+          <text x="451" y="185" text-anchor="middle" fill="#94a3b8" font-size="10">Cummings AW=1 full: wgray_next == ~wq2_rptr (both MSBs inverted)  |  Total max occupancy = 2 slots + 1 slice = 3</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 Proofs</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_skid_buffer.sv · contracts/cdcforge_skid_buffer.vfc · lean/CDCForge/SkidBuffer.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_skid_buffer #(.DATA_W(16), .STAGES(2), .VENDOR("LATTICE")) u_skid (
+    .src_clk   (clk_b), .src_rst_n (rst_b_n),
+    .src_valid (s_vld), .src_ready (s_rdy), .src_data (s_dat),
+    .dst_clk   (clk_a), .dst_rst_n (rst_a_n),
+    .dst_valid (m_vld), .dst_ready (m_rdy), .dst_data (m_dat)
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>contract CdcForgeSkidBuffer for cdcforge_skid_buffer {
+    clock posedge src_clk;
+    require steady_src_rst:  src_rst_n == 1;
+    require aligned_dst_rst: dst_rst_n == 1;
+
+    invariant wptr_gray_encoding: wptr == ((wbin &gt;&gt; 1) ^ wbin);
+    invariant occupancy_bounded:  (wbin - rbin) &lt;= 2;
+    invariant no_overflow:        prev(src_rst_n &amp;&amp; !src_ready) =&gt; stable(wbin);
+    invariant valid_ready_stability:
+        prev(src_rst_n &amp;&amp; dst_valid &amp;&amp; !dst_ready) =&gt; (dst_valid &amp;&amp; stable(dst_data));
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- SkidBuffer.lean (composes AsyncFifoState (aw := 1) + registered slice, ∀ dw, ∀ stages ≥ 2):
+theorem skid_axi_stream_stability :
+    s₁.mValid = true → s₂ = skidDstUpdate hst s₁ false qw0 → s₂.mValid = true ∧ s₂.mData = s₁.mData
+theorem skid_no_slot_collision :
+    s.fifo.wFull = false → s.fifo.rEmpty = false → s.fifo.wAddr ≠ s.fifo.rAddr
+theorem skid_queue_refinement :
+    s.fifo.wLog = s.mLog ++ ((if s.mValid then [s.mData] else []) ++ s.fifo.fifoContents) ∧
+    (if s.mValid then 1 else 0) + s.fifo.fifoContents.length ≤ 3</pre></div>
+      </div>
+    </article>
+
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- TAB 4: VENDOR SLEC, NEGATIVE TESTS & CLI PLAYBOOK                       -->
+  <!-- ======================================================================= -->
+  <section id="tab-slec" class="tab-panel">
+
+    <article class="card" id="sec-vendors">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h2>6-Way FPGA Vendor SLEC, Tang 20K Self-Test &amp; Negative Verification</h2>
+          <p class="sub">Bit-exact Sequential Equivalence Checking across 6 FPGA families, multi-clock hardware loopback on Gowin GW2A, and structural CDC rejection of broken patterns.</p>
+        </div>
+        <span class="badge primary">SLEC Verified · Structural CDC Clean</span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th><code>VENDOR</code> Parameter</th>
+              <th>FPGA Families</th>
+              <th>Embedded Synthesis Attributes</th>
+              <th>SLEC Wrapper Module (<code>cdcforge_vendor_wrappers.sv</code>)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>"XILINX"</code></td><td>AMD/Xilinx 7-Series, UltraScale(+), Versal</td><td><code>ASYNC_REG="TRUE"</code>, <code>SHREG_EXTRACT="NO"</code></td><td><code>cdcforge_sync_xilinx</code> (STAGES=2)</td></tr>
+            <tr><td><code>"ACTEL"</code></td><td>Microchip PolarFire, SmartFusion2, IGLOO2</td><td><code>syn_preserve=1</code>, <code>syn_srlstyle="registers"</code></td><td><code>cdcforge_sync_actel</code> (STAGES=2)</td></tr>
+            <tr><td><code>"RTG4"</code></td><td>Microsemi RTG4 Rad-Tolerant Flash (TMR SLE)</td><td><code>syn_preserve=1</code>, <code>syn_srlstyle="registers"</code></td><td><code>cdcforge_sync_rtg4</code> (STAGES=3)</td></tr>
+            <tr><td><code>"RTAX"</code></td><td>Microsemi RTAX-S/SL Antifuse (R-cell TMR)</td><td><code>syn_preserve=1</code>, <code>syn_radhardlevel="none"</code></td><td><code>cdcforge_sync_rtax</code> (STAGES=3)</td></tr>
+            <tr><td><code>"LATTICE"</code></td><td>CrossLink-NX, Certus-NX, ECP5, MachXO3, iCE40</td><td><code>syn_preserve=1</code>, <code>syn_srlstyle="registers"</code></td><td><code>cdcforge_sync_lattice</code> (STAGES=2)</td></tr>
+            <tr><td><code>"GOWIN"</code></td><td>Gowin GW1N, GW2A (Tang 20K), GW5A</td><td><code>syn_preserve=1</code>, <code>syn_srlstyle="registers"</code></td><td><code>cdcforge_sync_gowin</code> (STAGES=2)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2">
+        <div class="subcard">
+          <h4>Hardware Loopback: Sipeed Tang 20K</h4>
+          <p><code>boards/sipeed_tang20k/</code> exercises all 8 primitives simultaneously in a 3-clock coprime ring: <code>clk_a (27.000 MHz)</code> → <code>mcp_reg</code> → <code>clk_b (37.125 MHz)</code> → <code>async_fifo</code> → <code>clk_c (59.400 MHz)</code> → <code>bus_mailbox</code> → <code>clk_b</code> → <code>skid_buffer</code> → <code>clk_a</code>, verified unboundedly via <code>cdcforge_tang20k_selftest.vfc</code>.</p>
+        </div>
+        <div class="subcard">
+          <h4>Negative Test: <code>cdcforge_buggy_cdc.sv</code></h4>
+          <p>Intentionally violates two Cummings rules: direct unsynchronized multi-bit register transfer (<code>src_reg → dst_direct</code>) and raw binary counter crossing (<code>bin_cnt</code> without Gray encoding). <code>veloformal cdc</code> immediately rejects both (<code>multi_bit_cdc</code> + <code>GRAY FAIL</code>).</p>
+        </div>
+      </div>
+
+      <div class="subcard">
+        <h4>Complete Dual-Formal Verification Command Playbook</h4>
+        <pre># --- Approach A: VeloFormal (PDR, Structural CDC, Trust Audit, 6-Way SLEC) ---
+veloformal contract rtl/cdcforge_sync_ff.sv rtl/cdcforge_async_fifo.sv \
+    --spec contracts/cdcforge_async_fifo.vfc --top cdcforge_async_fifo --vacuity
+
+veloformal cdc rtl/cdcforge_sync_ff.sv rtl/cdcforge_skid_buffer.sv --top cdcforge_skid_buffer
+veloformal audit rtl/cdcforge_sync_ff.sv rtl/cdcforge_gray_sync.sv \
+    --spec contracts/cdcforge_gray_sync.vfc --top cdcforge_gray_sync --format json
+
+veloformal equiv \
+    --gold rtl/cdcforge_sync_ff.sv --gold rtl/cdcforge_vendor_wrappers.sv --gold-top cdcforge_sync_generic_3s \
+    --gate rtl/cdcforge_sync_ff.sv --gate rtl/cdcforge_vendor_wrappers.sv --gate-top cdcforge_sync_rtg4 \
+    --reset dst_rst_n=0
+
+# --- Approach B: Pure-Kernel Lean 4 + vf-lean RTL Bridge + Signed .vfcert ---
+cd lean
+lake build
+lake env lean CDCForge/Audit.lean
+lake env lean CDCForge/RtlBridge.lean
+
+# Emit raw pre-clk2fflogic SV -&gt; Lean 4 model, audit kernel axioms, &amp; verify .vfcert:
+veloformal lean emit rtl/cdcforge_sync_ff.sv rtl/cdcforge_pulse_sync.sv \
+    --top cdcforge_pulse_sync --cameo lean/specs/cdcforge_pulse_sync.cameo \
+    --out lean/CDCForge/Generated/PulseSyncRtl.lean --module CDCForge.Generated.PulseSyncRtl
+
+veloformal lean check rtl/cdcforge_sync_ff.sv rtl/cdcforge_pulse_sync.sv \
+    --top cdcforge_pulse_sync --cameo lean/specs/cdcforge_pulse_sync.cameo \
+    --lean-dir lean --lean-module CDCForge \
+    --emit-cert lean/specs/cdcforge_pulse_sync.vfcert --cert-key-hex 00112233445566778899aabbccddeeff
+
+veloformal verify-cert lean/specs/cdcforge_pulse_sync.vfcert \
+    --cert-key-hex 00112233445566778899aabbccddeeff
+
+veloformal lean verify-cert lean/specs/cdcforge_pulse_sync.vfcert \
+    --lean-dir lean --cert-key-hex 00112233445566778899aabbccddeeff</pre>
+      </div>
+    </article>
+
+  </section>
+
+  <footer>
+    CDCForge Library &amp; Dual-Formal Verification Deep Dive · Offline Self-Contained Edition · Built for VeloFormal + Lean 4 (`v4.36.0`)
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  const navBtns = Array.from(document.querySelectorAll('.nav-btn'));
+  const panels  = Array.from(document.querySelectorAll('.tab-panel'));
+  const showBtn = document.getElementById('toggleAllBtn');
+
+  function activateMainTab(tabId) {
+    document.body.classList.remove('show-all');
+    showBtn.classList.remove('active');
+    showBtn.textContent = 'Show All Sections (Scroll View)';
+    navBtns.forEach(b => b.setAttribute('aria-selected', b.dataset.mainTab === tabId ? 'true' : 'false'));
+    panels.forEach(p => p.classList.toggle('active', p.id === tabId));
+  }
+
+  navBtns.forEach(btn => {
+    btn.addEventListener('click', () => activateMainTab(btn.dataset.mainTab));
+  });
+
+  showBtn.addEventListener('click', () => {
+    const all = !document.body.classList.contains('show-all');
+    document.body.classList.toggle('show-all', all);
+    showBtn.classList.toggle('active', all);
+    showBtn.textContent = all ? 'Return to Tabbed View' : 'Show All Sections (Scroll View)';
+  });
+
+  document.querySelectorAll('[data-jump]').forEach(link => {
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      const [tabId, targetId] = link.dataset.jump.split(':');
+      if (!document.body.classList.contains('show-all')) {
+        activateMainTab(tabId);
+      }
+      const el = document.getElementById(targetId);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
+  document.querySelectorAll('[data-code-group]').forEach(group => {
+    const btns = Array.from(group.querySelectorAll('[data-ctab]'));
+    const bodies = Array.from(group.querySelectorAll('[data-cbody]'));
+    btns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.ctab;
+        btns.forEach(b => b.classList.toggle('active', b.dataset.ctab === key));
+        bodies.forEach(bd => bd.classList.toggle('active', bd.dataset.cbody === key));
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>

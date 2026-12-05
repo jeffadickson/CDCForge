@@ -324,4 +324,34 @@ RELATIONS:
 - TYPE: File
   VALUE: rtl/cdcforge_skid_buffer.sv
 
+[REQUIREMENT]
+UID: CDC-VER-003
+STATUS: Approved
+VERIFICATION: Pure-Kernel Lean 4 Proofs (`lake build` & `Audit.lean`)
+TITLE: Universal Parameterized Lean 4 Formal Proof Suite (Zero Mathlib, Zero `sorry`)
+STATEMENT: >>>
+All 8 CDCForge hardware primitives SHALL be backed by machine-checked pure-kernel Lean 4 proofs (`lean/CDCForge/*.lean`) parameterized over data widths `dw`, address widths `aw >= 1`, and synchronizer stages `stages >= 2`, verified via `Audit.lean` to depend solely on standard kernel axioms (`propext`, `Classical.choice`, `Quot.sound`) with zero `sorryAx`, custom axioms, or `Lean.ofReduceBool`/`Lean.trustCompiler`.
+<<<
+RELATIONS:
+- TYPE: File
+  VALUE: lean/CDCForge/Transition.lean
+- TYPE: File
+  VALUE: lean/CDCForge/Gray.lean
+- TYPE: File
+  VALUE: lean/CDCForge/SyncFF.lean
+- TYPE: File
+  VALUE: lean/CDCForge/ResetSync.lean
+- TYPE: File
+  VALUE: lean/CDCForge/PulseSync.lean
+- TYPE: File
+  VALUE: lean/CDCForge/McpReg.lean
+- TYPE: File
+  VALUE: lean/CDCForge/BusMailbox.lean
+- TYPE: File
+  VALUE: lean/CDCForge/AsyncFifo.lean
+- TYPE: File
+  VALUE: lean/CDCForge/SkidBuffer.lean
+- TYPE: File
+  VALUE: lean/CDCForge/Audit.lean
+
 [/SECTION]
