@@ -1,0 +1,16 @@
+// CDCForge Formal Contract: Synchronized Edge Detector (`cdcforge_edge_sync`)
+contract CdcForgeEdgeSync for cdcforge_edge_sync {
+    clock posedge dst_clk;
+
+    invariant reset_outputs_quiet:
+        !dst_rst_n => (rise_pulse == 0 && fall_pulse == 0 && any_edge == 0);
+    invariant rise_fall_disjoint:
+        !(rise_pulse && fall_pulse);
+    invariant any_edge_is_or:
+        any_edge == (rise_pulse || fall_pulse);
+    invariant rise_only_on_rising_sync:
+        (dst_rst_n && rise_pulse) => (q_sync && !q_prev);
+
+    cover rise_detected: rise_pulse == 1;
+    cover fall_detected: fall_pulse == 1;
+}

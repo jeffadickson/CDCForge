@@ -25,6 +25,14 @@ Every CDCForge primitive directly implements the rules from:
 | `cdcforge_async_fifo.sv` | Dual-clock async FIFO (`COORD_RST` 0/1, Gray ptrs + dual-port RAM) | SNUG 2002 Style #1 | Gray pointer encoding &amp; adjacency, no overflow/underflow, `COORD_RST=1` unilateral-reset contract |
 | `cdcforge_bus_mailbox.sv` | Backpressured ready/valid CDC bus mailbox (`COORD_RST` 0/1) | SNUG 2008 §5.6 + AXI-Stream | Valid/ready stability under backpressure, held payload stability, handshake safety |
 | `cdcforge_skid_buffer.sv` | 2-entry registered ping-pong Gray CDC skid buffer (`COORD_RST` 0/1) | SNUG 2002 (AW=1) + Skid | 2-bit Gray adjacency, zero-BRAM registered outputs, valid/ready stability, structural CDC clean |
+| `cdcforge_edge_sync.sv` | Multi-bit registered rising / falling / any-edge CDC detector | SNUG 2008 §4.1 | `PROVED (PDR)`, 4/4 non-vacuous, 2/2 covers; bitwise `rise_pulse` / `fall_pulse` exclusion |
+| `cdcforge_clk_mux.sv` | Glitch-free break-before-make dual-clock multiplexer with `switch_busy` | SNUG 2008 + N-FF BBM | Mutual exclusion `!(en_a_neg && en_b_neg)`, reset-safe gating, safe switching guard |
+| `cdcforge_pulse_accum.sv` | Zero-backpressure back-to-back pulse / credit accumulator (`COORD_RST` 0/1) | SNUG 2008 §5.2 + Gray | Exact pulse/credit conservation, zero spurious drain, drain liveness |
+| `cdcforge_snapshot_sync.sv` | Autonomous continuous closed-loop telemetry snapshot synchronizer (`COORD_RST` 0/1) | SNUG 2008 §5.6 | `PROVED (k=1)`, monotonic `dst_valid` latch, zero bitwise tearing across updates |
+| `cdcforge_req_resp.sv` | Bidirectional 4-phase request/response CSR bridge with optional `TIMEOUT_W` (`COORD_RST` 0/1) | SNUG 2008 §5.6 + Handshake | Forward/return quiescence, at-most-1 in-flight conservation, watchdog preservation |
+| `cdcforge_bram_fifo.sv` | True sync-read Block RAM FWFT async FIFO with `wlevel`/`rlevel` &amp; almost flags (`COORD_RST` 0/1) | SNUG 2002 + BRAM FWFT | Lossless FWFT queue refinement, conservative `wlevel` / `rlevel` occupancy bounds |
+| `cdcforge_axis_cdc.sv` | AXI4-Stream `{TDATA, TKEEP, TLAST, TUSER}` CDC bridge (`USE_SKID=1` or `BRAM_FIFO=0`) | AMBA AXI4-Stream + SNUG 2002 | `PROVED (k=1)`, strict TVALID/sideband stability under backpressure, lossless metadata |
+| `cdcforge_axil_cdc.sv` | AXI4-Lite Master/Slave read/write CDC transaction bridge (`TIMEOUT_W`, `COORD_RST` 0/1) | AMBA AXI4-Lite + `req_resp` | `PROVED (k=1)`, `BRESP`/`RDATA`/`RRESP` integrity, serialized AW+W→B &amp; AR→R refinement |
 | `cdcforge_vendor_wrappers.sv` | Drop-in `XILINX` / `ACTEL` / `RTG4` / `RTAX` / `LATTICE` / `GOWIN` wrappers | Vendor App Notes | 6-way SLEC bit-exact equivalence (`GENERIC == XILINX == ACTEL == RTG4 == RTAX == LATTICE == GOWIN`) |
 | `cdcforge_buggy_cdc.sv` | Deliberately buggy CDC reference (negative test) | Anti-patterns | Caught by `veloformal cdc` (`multi_bit_cdc` + `GRAY FAIL`) |
 
@@ -115,14 +123,23 @@ In addition to bounded/unbounded hardware PDR (`veloformal`), CDCForge ships a z
 | [`BusMailbox.lean`](lean/CDCForge/BusMailbox.lean) | [`cdcforge_bus_mailbox.sv`](rtl/cdcforge_bus_mailbox.sv) | `msg_reg_quiescent_while_inflight`, `dst_valid_data_integrity`, `axi_stream_stability`, `mailbox_refinement` |
 | [`AsyncFifo.lean`](lean/CDCForge/AsyncFifo.lean) | [`cdcforge_async_fifo.sv`](rtl/cdcforge_async_fifo.sv) | `wfull_safety`, `rempty_safety`, `occupancy_bounded`, `no_overflow`, `no_underflow`, `no_rw_slot_collision`, `async_fifo_queue_refinement`, `unilateral_reset_breaks_invariant` |
 | [`SkidBuffer.lean`](lean/CDCForge/SkidBuffer.lean) | [`cdcforge_skid_buffer.sv`](rtl/cdcforge_skid_buffer.sv) | `skid_axi_stream_stability`, `skid_no_slot_collision`, `skid_queue_refinement`, `skid_dst_capture_progress` |
+| [`EdgeSync.lean`](lean/CDCForge/EdgeSync.lean) | [`cdcforge_edge_sync.sv`](rtl/cdcforge_edge_sync.sv) | `edge_sync_reset_quiet`, `edge_sync_rise_fall_disjoint`, `edge_sync_any_iff_or`, `edge_sync_rise_implies_transition` |
+| [`ClkMux.lean`](lean/CDCForge/ClkMux.lean) | [`cdcforge_clk_mux.sv`](rtl/cdcforge_clk_mux.sv) | `clk_mux_inv_preserved`, `clk_mux_mutual_exclusion`, `clk_mux_reset_safe`, `clk_mux_safe_switch_from_a_to_b` |
+| [`PulseAccum.lean`](lean/CDCForge/PulseAccum.lean) | [`cdcforge_pulse_accum.sv`](rtl/cdcforge_pulse_accum.sv) | `pulse_accum_inv_preserved`, `pulse_accum_conservation`, `pulse_accum_no_spurious_drain`, `pulse_accum_drain_liveness` |
+| [`SnapshotSync.lean`](lean/CDCForge/SnapshotSync.lean) | [`cdcforge_snapshot_sync.sv`](rtl/cdcforge_snapshot_sync.sv) | `snapshot_inv_preserved`, `snapshot_valid_monotonic`, `snapshot_no_bit_tearing` |
+| [`ReqResp.lean`](lean/CDCForge/ReqResp.lean) | [`cdcforge_req_resp.sv`](rtl/cdcforge_req_resp.sv) | `req_resp_inv_preserved`, `req_hold_quiescent_at_dst`, `resp_hold_quiescent_at_src`, `req_resp_transaction_conservation`, `req_resp_roundtrip_refinement`, `req_resp_timeout_preserves_inv` |
+| [`BramFifo.lean`](lean/CDCForge/BramFifo.lean) | [`cdcforge_bram_fifo.sv`](rtl/cdcforge_bram_fifo.sv) | `bram_fifo_inv_preserved`, `bram_fifo_wlevel_conservative_upper_bound`, `bram_fifo_rlevel_conservative_lower_bound`, `bram_fifo_queue_refinement` |
+| [`ProtocolBridges.lean`](lean/CDCForge/ProtocolBridges.lean) | [`cdcforge_axis_cdc.sv`](rtl/cdcforge_axis_cdc.sv), [`cdcforge_axil_cdc.sv`](rtl/cdcforge_axil_cdc.sv) | `axis_cdc_axi_stream_stability`, `axis_cdc_metadata_refinement`, `axil_cdc_resp_integrity`, `axil_cdc_read_write_refinement` |
+| [`RtlBridge.lean`](lean/CDCForge/RtlBridge.lean) | Generated raw-IR models (`lean/CDCForge/Generated/*.lean`) | `sync_ff4_rtl_*`, `dual_reset_rtl_*`, `async_fifo_rtl_*`, `pulse_sync_rtl_*`, `edge_sync_rtl_disjoint`, `clk_mux_rtl_reset_safe`, `pulse_accum_rtl_reset_safe`, `req_resp_rtl_reset_safe` |
 | [`Audit.lean`](lean/CDCForge/Audit.lean) | Kernel axiom check | `#print axioms` verification confirming only `propext`, `Classical.choice`, `Quot.sound` (no `sorryAx`, no `bv_decide`) |
 
 > **Two Reset Modes (`COORD_RST` = `0` vs `1`)**: Every dual-clock CDC primitive defaults to lightweight `COORD_RST = 0` (requiring a shared root reset synchronized per domain via `cdcforge_reset_sync` — asymmetric *release* is formally proved safe, whereas unilateral single-domain reset is hazardous, proved in `mcp_unilateral_reset_hazard` and `unilateral_reset_breaks_invariant`). Setting `COORD_RST = 1` embeds [`cdcforge_dual_reset_sync`](rtl/cdcforge_dual_reset_sync.sv) internally so asserting *either* reset input immediately resets both sides and holds launch/backpressure busy until both domains release cleanly (`CDC-RDC-003`).
 
 ```bash
 cd lean
-lake build
+lake build CDCForge CDCForge.RtlBridge
 lake env lean CDCForge/Audit.lean
+lake env lean CDCForge/RtlBridge.lean
 ```
 
 

@@ -11,6 +11,10 @@ import CDCForge.Generated.PulseSyncRtl
 import CDCForge.Generated.AsyncFifoRtl
 import CDCForge.Generated.SyncFF4Rtl
 import CDCForge.Generated.DualResetSyncRtl
+import CDCForge.Generated.EdgeSyncRtl
+import CDCForge.Generated.ClkMuxRtl
+import CDCForge.Generated.PulseAccumRtl
+import CDCForge.Generated.ReqRespRtl
 
 namespace CDCForge.RtlBridge
 
@@ -252,5 +256,99 @@ theorem dual_reset_rtl_busy_gates_release (s : DualResetSyncRtl.State)
 #print axioms pulse_sync_rtl_no_spurious_on_dst_reset
 #print axioms pulse_sync_rtl_busy_holds_toggle
 #print axioms pulse_sync_rtl_matches_both_update
+
+/-! ### `cdcforge_edge_sync.sv` Concrete SV Bridge (`edge_sync_rtl_disjoint`) -/
+
+def edgeSyncRtlRise (s : EdgeSyncRtl.State) (inp : EdgeSyncRtl.Inputs) : BitVec 1 :=
+  if inp.dst_rst_n == 1#1 then (s.u_sync_gen_generic_sync_s1 &&& ~~~s.q_prev) else 0#1
+
+def edgeSyncRtlFall (s : EdgeSyncRtl.State) (inp : EdgeSyncRtl.Inputs) : BitVec 1 :=
+  if inp.dst_rst_n == 1#1 then (~~~s.u_sync_gen_generic_sync_s1 &&& s.q_prev) else 0#1
+
+def edgeSyncRtlAny (s : EdgeSyncRtl.State) (inp : EdgeSyncRtl.Inputs) : BitVec 1 :=
+  if inp.dst_rst_n == 1#1 then (s.u_sync_gen_generic_sync_s1 ^^^ s.q_prev) else 0#1
+
+theorem edge_sync_rtl_disjoint (s : EdgeSyncRtl.State) (inp : EdgeSyncRtl.Inputs) :
+    (edgeSyncRtlRise s inp &&& edgeSyncRtlFall s inp) = 0#1 ∧
+    (edgeSyncRtlRise s inp ||| edgeSyncRtlFall s inp) = edgeSyncRtlAny s inp ∧
+    (inp.dst_rst_n = 0#1 →
+      edgeSyncRtlRise s inp = 0#1 ∧ edgeSyncRtlFall s inp = 0#1 ∧
+      (EdgeSyncRtl.next s inp).q_prev = 0#1 ∧
+      (EdgeSyncRtl.next s inp).u_sync_gen_generic_sync_s0 = 0#1 ∧
+      (EdgeSyncRtl.next s inp).u_sync_gen_generic_sync_s1 = 0#1) := by
+  refine ⟨?_, ?_, ?_⟩
+  · unfold edgeSyncRtlRise edgeSyncRtlFall
+    rcases bitvec1_cases inp.dst_rst_n with hr | hr <;>
+    rcases bitvec1_cases s.u_sync_gen_generic_sync_s1 with hs | hs <;>
+    rcases bitvec1_cases s.q_prev with hq | hq <;>
+    simp [hr, hs, hq]
+  · unfold edgeSyncRtlRise edgeSyncRtlFall edgeSyncRtlAny
+    rcases bitvec1_cases inp.dst_rst_n with hr | hr <;>
+    rcases bitvec1_cases s.u_sync_gen_generic_sync_s1 with hs | hs <;>
+    rcases bitvec1_cases s.q_prev with hq | hq <;>
+    simp [hr, hs, hq]
+  · intro hrst
+    simp [edgeSyncRtlRise, edgeSyncRtlFall, EdgeSyncRtl.next, hrst]
+
+/-! ### `cdcforge_clk_mux.sv` Concrete SV Reset & Select Exclusion Bridge -/
+
+theorem clk_mux_rtl_reset_safe (s : ClkMuxRtl.State) (inp : ClkMuxRtl.Inputs) :
+    (inp.rst_a_n = 0#1 →
+      (ClkMuxRtl.next s inp).en_a_neg = 0#1 ∧
+      (ClkMuxRtl.next s inp).u_sync_a_gen_generic_sync_s0 = 0#1 ∧
+      (ClkMuxRtl.next s inp).u_sync_a_gen_generic_sync_s1 = 0#1) ∧
+    (inp.rst_b_n = 0#1 →
+      (ClkMuxRtl.next s inp).en_b_neg = 0#1 ∧
+      (ClkMuxRtl.next s inp).u_sync_b_gen_generic_sync_s0 = 0#1 ∧
+      (ClkMuxRtl.next s inp).u_sync_b_gen_generic_sync_s1 = 0#1) ∧
+    (((~~~inp.sel &&& ~~~s.en_b_neg) &&& (inp.sel &&& ~~~s.en_a_neg)) = 0#1) := by
+  refine ⟨fun ha => ?_, fun hb => ?_, ?_⟩
+  · simp [ClkMuxRtl.next, ha]
+  · simp [ClkMuxRtl.next, hb]
+  · rcases bitvec1_cases inp.sel with hsel | hsel <;>
+    rcases bitvec1_cases s.en_a_neg with ha | ha <;>
+    rcases bitvec1_cases s.en_b_neg with hb | hb <;>
+    simp [hsel, ha, hb]
+
+/-! ### `cdcforge_pulse_accum.sv` Concrete SV Reset Bridge -/
+
+theorem pulse_accum_rtl_reset_safe (s : PulseAccumRtl.State) (inp : PulseAccumRtl.Inputs) :
+    (inp.src_rst_n = 0#1 →
+      (PulseAccumRtl.next s inp).u_cnt_sync_src_bin = 0#8 ∧
+      (PulseAccumRtl.next s inp).u_cnt_sync_src_gray = 0#8) ∧
+    (inp.dst_rst_n = 0#1 →
+      (PulseAccumRtl.next s inp).dst_pulse = 0#1 ∧
+      (PulseAccumRtl.next s inp).dst_drained = 0#8 ∧
+      (PulseAccumRtl.next s inp).u_cnt_sync_u_gray_sync_gen_generic_sync_s0 = 0#8 ∧
+      (PulseAccumRtl.next s inp).u_cnt_sync_u_gray_sync_gen_generic_sync_s1 = 0#8) := by
+  refine ⟨fun hs => ?_, fun hd => ?_⟩
+  · simp [PulseAccumRtl.next, hs]
+  · simp [PulseAccumRtl.next, hd]
+
+/-! ### `cdcforge_req_resp.sv` Concrete SV Reset Bridge -/
+
+theorem req_resp_rtl_reset_safe (s : ReqRespRtl.State) (inp : ReqRespRtl.Inputs) :
+    (inp.src_rst_n = 0#1 →
+      (ReqRespRtl.next s inp).src_resp_valid = 0#1 ∧
+      (ReqRespRtl.next s inp).src_resp_data = 0#32 ∧
+      (ReqRespRtl.next s inp).src_req_tog = 0#1 ∧
+      (ReqRespRtl.next s inp).src_wait_ack = 0#1 ∧
+      (ReqRespRtl.next s inp).u_ack_sync_gen_generic_sync_s0 = 0#1 ∧
+      (ReqRespRtl.next s inp).u_ack_sync_gen_generic_sync_s1 = 0#1) ∧
+    (inp.dst_rst_n = 0#1 →
+      (ReqRespRtl.next s inp).dst_req_valid = 0#1 ∧
+      (ReqRespRtl.next s inp).dst_req_data = 0#32 ∧
+      (ReqRespRtl.next s inp).dst_ack_tog = 0#1 ∧
+      (ReqRespRtl.next s inp).dst_state = 0#2 ∧
+      (ReqRespRtl.next s inp).u_req_sync_gen_generic_sync_s0 = 0#1 ∧
+      (ReqRespRtl.next s inp).u_req_sync_gen_generic_sync_s1 = 0#1) := by
+  refine ⟨fun hs => ?_, fun hd => ?_⟩
+  · simp [ReqRespRtl.next, hs]
+  · simp [ReqRespRtl.next, hd]
+
+#print axioms edge_sync_rtl_disjoint
+#print axioms clk_mux_rtl_reset_safe
+#print axioms pulse_accum_rtl_reset_safe
+#print axioms req_resp_rtl_reset_safe
 
 end CDCForge.RtlBridge

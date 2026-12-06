@@ -23,3 +23,10 @@ import CDCForge.McpReg
 import CDCForge.BusMailbox
 import CDCForge.AsyncFifo
 import CDCForge.SkidBuffer
+import CDCForge.EdgeSync
+import CDCForge.ClkMux
+import CDCForge.PulseAccum
+import CDCForge.SnapshotSync
+import CDCForge.ReqResp
+import CDCForge.BramFifo
+import CDCForge.ProtocolBridges

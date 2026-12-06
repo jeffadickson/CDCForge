@@ -91,3 +91,49 @@ import CDCForge
 #print axioms CDCForge.skid_queue_refinement
 #print axioms CDCForge.skid_dst_capture_progress
 #print axioms CDCForge.skid_dst_retire_progress
+
+-- Extended & Protocol Primitives (Tier 1 & Tier 2)
+#print axioms CDCForge.edge_sync_reset_quiet
+#print axioms CDCForge.edge_sync_rise_fall_disjoint
+#print axioms CDCForge.edge_sync_any_iff_or
+#print axioms CDCForge.edge_sync_rise_implies_transition
+
+#print axioms CDCForge.clk_mux_inv_init
+#print axioms CDCForge.clk_mux_inv_preserved
+#print axioms CDCForge.clk_mux_mutual_exclusion
+#print axioms CDCForge.clk_mux_reset_safe
+#print axioms CDCForge.clk_mux_safe_switch_from_a_to_b
+
+#print axioms CDCForge.pulse_accum_inv_init
+#print axioms CDCForge.pulse_accum_inv_preserved
+#print axioms CDCForge.pulse_accum_conservation
+#print axioms CDCForge.pulse_accum_no_spurious_drain
+#print axioms CDCForge.pulse_accum_drain_liveness
+
+#print axioms CDCForge.snapshot_inv_init
+#print axioms CDCForge.snapshot_inv_preserved
+#print axioms CDCForge.snapshot_valid_monotonic
+#print axioms CDCForge.snapshot_no_bit_tearing
+
+#print axioms CDCForge.req_resp_inv_init
+#print axioms CDCForge.req_resp_inv_preserved
+#print axioms CDCForge.req_hold_quiescent_at_dst
+#print axioms CDCForge.resp_hold_quiescent_at_src
+#print axioms CDCForge.req_resp_transaction_conservation
+#print axioms CDCForge.req_resp_roundtrip_refinement
+#print axioms CDCForge.req_resp_timeout_preserves_inv
+
+#print axioms CDCForge.bram_fifo_inv_init
+#print axioms CDCForge.bram_fifo_inv_preserved
+#print axioms CDCForge.bram_fifo_wlevel_conservative_upper_bound
+#print axioms CDCForge.bram_fifo_rlevel_conservative_lower_bound
+#print axioms CDCForge.bram_fifo_queue_refinement
+
+#print axioms CDCForge.axisBeat_unpack_pack
+#print axioms CDCForge.axisBeat_pack_unpack
+#print axioms CDCForge.axis_cdc_axi_stream_stability
+#print axioms CDCForge.axis_cdc_metadata_refinement
+#print axioms CDCForge.axilResp_unpack_pack
+#print axioms CDCForge.axilResp_pack_unpack
+#print axioms CDCForge.axil_cdc_resp_integrity
+#print axioms CDCForge.axil_cdc_read_write_refinement

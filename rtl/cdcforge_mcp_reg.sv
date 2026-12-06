@@ -69,6 +69,16 @@ module cdcforge_mcp_reg #(
         end
     endgenerate
 
+`ifdef FORMAL
+    initial begin
+        src_req_tog = 1'b0;
+        hold_reg    = '0;
+        dst_ack_tog = 1'b0;
+        dst_valid   = 1'b0;
+        dst_data    = '0;
+    end
+`endif
+
     always_ff @(posedge src_clk or negedge int_src_rst_n) begin
         if (!int_src_rst_n) begin
             src_req_tog <= 1'b0;

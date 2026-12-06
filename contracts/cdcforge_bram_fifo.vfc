@@ -1,0 +1,24 @@
+// CDCForge Formal Contract: BRAM-Inferable Sync-Read Dual-Clock Async FIFO with Levels
+contract CdcForgeBramFifo for cdcforge_bram_fifo {
+    clock posedge wclk;
+
+    require steady_wrst: wrst_n == 1;
+    require steady_rrst: rrst_n == 1;
+
+    invariant wptr_gray_encoding: wptr == ((wbin >> 1) ^ wbin);
+    invariant rptr_gray_encoding: rptr == ((rbin >> 1) ^ rbin);
+
+    // Core FIFO occupancy bounded by DEPTH = 2^4 = 16
+    invariant occupancy_bounded: (wbin - rbin) <= 16;
+
+    // Overflow & underflow protection
+    invariant no_overflow:  prev(wrst_n && wfull) => (stable(wbin) && stable(wptr));
+    invariant no_underflow: (rempty && !out_valid) => (rlevel == 0 || rq2_wbin != rbin);
+
+    // Threshold flags match synchronized levels
+    invariant almost_full_consistent:  walmost_full == (wfull || (wlevel >= 12));
+    invariant almost_empty_consistent: ralmost_empty == (rempty || (rlevel <= 4));
+
+    cover fwft_nonempty: !rempty;
+    cover almost_full_hit: walmost_full;
+}

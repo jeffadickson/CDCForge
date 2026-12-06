@@ -262,16 +262,16 @@
       </div>
       <h1>CDCForge — Library Schematics, Examples &amp; Dual-Formal Verification Deep Dive</h1>
       <p class="hero-sub">
-        Complete engineering guide to all 9 Clock Domain Crossing &amp; Coordinated Reset primitives, their mathematical foundation, concrete SystemVerilog &amp; <code>.vfc</code>/<code>.cameo</code> contracts, universal pure-kernel Lean 4 proofs, and how <strong>VeloFormal</strong> + <strong>Lean 4 (<code>vf-lean</code>)</strong> verify the exact same RTL from two complementary angles.
+        Complete engineering guide to all 17 Clock Domain Crossing, Coordinated Reset, Glitch-Free Clock Mux &amp; Protocol Bridge primitives, their mathematical foundation, concrete SystemVerilog &amp; <code>.vfc</code>/<code>.cameo</code> contracts, universal pure-kernel Lean 4 proofs, and how <strong>VeloFormal</strong> + <strong>Lean 4 (<code>vf-lean</code>)</strong> verify the exact same RTL from two complementary angles.
       </p>
     </div>
     <div class="stat-grid">
       <div class="stat-box">
-        <div class="stat-num" style="color:var(--primary)">9</div>
+        <div class="stat-num" style="color:var(--primary)">17</div>
         <div class="stat-lbl">RTL Primitives</div>
       </div>
       <div class="stat-box">
-        <div class="stat-num" style="color:var(--success)">14</div>
+        <div class="stat-num" style="color:var(--success)">27</div>
         <div class="stat-lbl">Lean Modules</div>
       </div>
       <div class="stat-box">
@@ -291,7 +291,8 @@
       <button class="nav-btn" role="tab" aria-selected="true" data-main-tab="tab-arch">1. Dual Verification Architecture</button>
       <button class="nav-btn" role="tab" aria-selected="false" data-main-tab="tab-core">2. Primitives 1–4 &amp; 9: Sync, Resets, Pulse &amp; Gray</button>
       <button class="nav-btn" role="tab" aria-selected="false" data-main-tab="tab-data">3. Primitives 5–8: MCP, Mailbox, FIFO &amp; Skid</button>
-      <button class="nav-btn" role="tab" aria-selected="false" data-main-tab="tab-slec">4. Vendor SLEC, Negative Tests &amp; CLI</button>
+      <button class="nav-btn" role="tab" aria-selected="false" data-main-tab="tab-ext">4. Extended &amp; Protocol Primitives (10–17)</button>
+      <button class="nav-btn" role="tab" aria-selected="false" data-main-tab="tab-slec">5. Vendor SLEC, Negative Tests &amp; CLI</button>
     </nav>
     <button id="toggleAllBtn" class="mode-btn" type="button">Show All Sections (Scroll View)</button>
   </div>
@@ -310,6 +311,14 @@
     <a class="pill-link" data-jump="tab-data:mod-mailbox">6. bus_mailbox</a>
     <a class="pill-link" data-jump="tab-data:mod-fifo">7. async_fifo</a>
     <a class="pill-link" data-jump="tab-data:mod-skid">8. skid_buffer</a>
+    <a class="pill-link" data-jump="tab-ext:mod-edge">10. edge_sync</a>
+    <a class="pill-link" data-jump="tab-ext:mod-clkmux">11. clk_mux</a>
+    <a class="pill-link" data-jump="tab-ext:mod-accum">12. pulse_accum</a>
+    <a class="pill-link" data-jump="tab-ext:mod-snap">13. snapshot_sync</a>
+    <a class="pill-link" data-jump="tab-ext:mod-reqresp">14. req_resp</a>
+    <a class="pill-link" data-jump="tab-ext:mod-bram">15. bram_fifo</a>
+    <a class="pill-link" data-jump="tab-ext:mod-axis">16. axis_cdc</a>
+    <a class="pill-link" data-jump="tab-ext:mod-axil">17. axil_cdc</a>
     <a class="pill-link" data-jump="tab-slec:sec-vendors">6-Vendor SLEC</a>
   </div>
 
@@ -1564,7 +1573,736 @@ theorem skid_queue_refinement :
   </section>
 
   <!-- ======================================================================= -->
-  <!-- TAB 4: VENDOR SLEC, NEGATIVE TESTS & CLI PLAYBOOK                       -->
+  <!-- TAB 4: EXTENDED & PROTOCOL PRIMITIVES (10–17)                           -->
+  <!-- ======================================================================= -->
+  <section id="tab-ext" class="tab-panel">
+
+    <!-- 10. cdcforge_edge_sync -->
+    <article class="card" id="mod-edge">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>10. <code>cdcforge_edge_sync</code> — Synchronized Level-to-Edge Detector</h3>
+          <p class="sub">Synchronizes an asynchronous level/GPIO/IRQ input via <code>cdcforge_sync_ff</code> <em>before</em> single-cycle edge differentiation in <code>dst_clk</code>, guaranteeing 1-cycle clean pulses and mutual exclusion of rising and falling detections.</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">Sync-Before-Edge</span>
+          <span class="badge success">EdgeSync.lean + EdgeSyncRtl.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>WIDTH=1, STAGES=2, INIT_VAL='0, VENDOR="GENERIC"</code></div>
+        <div class="meta-kv"><span>VeloFormal Z3:</span> <code>PROVED (PDR) · 4/4 NON-VACUOUS · 2/2 REACHED</code></div>
+        <div class="meta-kv"><span>Lean 4:</span> <code>Universal edges + vf-lean RTL disjointness</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 185" xmlns="http://www.w3.org/2000/svg">
+          <line x1="250" y1="12" x2="250" y2="172" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 5"/>
+          <text x="125" y="26" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700" class="sans">Async Source</text>
+          <text x="565" y="26" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" class="sans">Destination Domain (dst_clk)</text>
+
+          <rect x="28" y="64" width="166" height="44" rx="8" fill="#162238" stroke="#38bdf8" stroke-width="1.8"/>
+          <text x="111" y="90" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">d_async[WIDTH-1:0]</text>
+          <line x1="194" y1="86" x2="274" y2="86" stroke="#38bdf8" stroke-width="2.4" marker-end="url(#arr-sky)"/>
+
+          <rect x="280" y="54" width="154" height="64" rx="9" fill="#162238" stroke="#34d399" stroke-width="2"/>
+          <text x="357" y="80" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">cdcforge_sync_ff</text>
+          <text x="357" y="99" text-anchor="middle" fill="#94a3b8" font-size="10">STAGES &gt;= 2 · ASYNC_REG</text>
+
+          <line x1="434" y1="86" x2="486" y2="86" stroke="#34d399" stroke-width="2.4" marker-end="url(#arr-em)"/>
+          <text x="460" y="75" text-anchor="middle" fill="#e2e8f0" font-size="10">q_sync</text>
+
+          <rect x="492" y="54" width="112" height="64" rx="8" fill="#162238" stroke="#a78bfa" stroke-width="2"/>
+          <text x="548" y="80" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">q_prev FF</text>
+          <text x="548" y="99" text-anchor="middle" fill="#94a3b8" font-size="10">reset = INIT_VAL</text>
+
+          <line x1="604" y1="86" x2="652" y2="86" stroke="#a78bfa" stroke-width="2" marker-end="url(#arr-vio)"/>
+
+          <rect x="658" y="42" width="194" height="106" rx="9" fill="#111b2e" stroke="#34d399" stroke-width="1.8"/>
+          <text x="755" y="64" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">dst_rst_n Gated Outputs</text>
+          <text x="755" y="86" text-anchor="middle" fill="#e2e8f0" font-size="10.5">rise_pulse = q_sync &amp; ~q_prev</text>
+          <text x="755" y="106" text-anchor="middle" fill="#e2e8f0" font-size="10.5">fall_pulse = ~q_sync &amp; q_prev</text>
+          <text x="755" y="128" text-anchor="middle" fill="#fbbf24" font-size="10.5">any_edge = q_sync ^ q_prev</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 Proofs</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_edge_sync.sv · contracts/cdcforge_edge_sync.vfc · lean/CDCForge/EdgeSync.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_edge_sync #(.WIDTH(1), .STAGES(2), .INIT_VAL(1'b0), .VENDOR("GENERIC")) u_irq_edge (
+    .dst_clk    (sys_clk),
+    .dst_rst_n  (sys_rst_n),
+    .d_async    (ext_irq_pin),
+    .q_sync     (irq_level_sync),
+    .rise_pulse (irq_rising),
+    .fall_pulse (irq_falling),
+    .any_edge   (irq_toggled)
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>contract CdcForgeEdgeSync for cdcforge_edge_sync {
+    clock posedge dst_clk;
+    invariant reset_outputs_quiet:
+        !dst_rst_n =&gt; (rise_pulse == 0 &amp;&amp; fall_pulse == 0 &amp;&amp; any_edge == 0);
+    invariant rise_fall_disjoint: !(rise_pulse &amp;&amp; fall_pulse);
+    invariant any_edge_is_or:     any_edge == (rise_pulse || fall_pulse);
+    invariant rise_only_on_rising_sync:
+        (dst_rst_n &amp;&amp; rise_pulse) =&gt; (q_sync &amp;&amp; !q_prev);
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- EdgeSync.lean (∀ w, ∀ stages ≥ 2) + RtlBridge.lean (EdgeSyncRtl.next):
+theorem edge_sync_reset_quiet (h : rst_n = false) :
+    rise = 0#w ∧ fall = 0#w ∧ any = 0#w
+theorem edge_sync_rise_fall_disjoint : (rise &amp;&amp;&amp; fall) = 0#w
+theorem edge_sync_any_iff_or : (rise ||| fall) = any
+theorem edge_sync_rtl_disjoint (s : EdgeSyncRtl.State) (inp : EdgeSyncRtl.Inputs) :
+    (edgeSyncRtlRise s inp &amp;&amp;&amp; edgeSyncRtlFall s inp) = 0#1</pre></div>
+      </div>
+    </article>
+
+    <!-- 11. cdcforge_clk_mux -->
+    <article class="card" id="mod-clkmux">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>11. <code>cdcforge_clk_mux</code> — Glitch-Free 2:1 Closed-Loop Clock Multiplexer</h3>
+          <p class="sub">Closed-loop break-before-make clock selector using dual positive-edge <code>cdcforge_sync_ff</code> chains cross-coupled with negative-edge clock-gating flip-flops (<code>en_a_neg</code>, <code>en_b_neg</code>) and a <code>switch_busy</code> handshake hint.</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">Break-Before-Make</span>
+          <span class="badge success">ClkMux.lean + ClkMuxRtl.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>STAGES=2, VENDOR="GENERIC"</code></div>
+        <div class="meta-kv"><span>VeloFormal Z3:</span> <code>0 violations k=15 · 3/3 NON-VACUOUS · 2/2 REACHED</code></div>
+        <div class="meta-kv"><span>Lean 4:</span> <code>clk_mux_mutual_exclusion + safe A→B switch theorem</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 225" xmlns="http://www.w3.org/2000/svg">
+          <line x1="20" y1="112" x2="860" y2="112" stroke="#475569" stroke-width="1.4" stroke-dasharray="6 5"/>
+          <text x="110" y="24" fill="#38bdf8" font-size="11.5" font-weight="700" class="sans">clk_a Leg (sel = 0)</text>
+          <text x="110" y="212" fill="#34d399" font-size="11.5" font-weight="700" class="sans">clk_b Leg (sel = 1)</text>
+
+          <!-- Top leg (clk_a) -->
+          <rect x="34" y="42" width="136" height="44" rx="7" fill="#162238" stroke="#38bdf8"/>
+          <text x="102" y="68" text-anchor="middle" fill="#e2e8f0" font-size="10.5">!sel &amp;&amp; !en_b_neg</text>
+          <line x1="170" y1="64" x2="224" y2="64" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arr-sky)"/>
+
+          <rect x="230" y="40" width="150" height="48" rx="8" fill="#162238" stroke="#38bdf8" stroke-width="1.8"/>
+          <text x="305" y="61" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">u_sync_a (+clk_a)</text>
+          <text x="305" y="78" text-anchor="middle" fill="#94a3b8" font-size="9.5">en_a_pos (STAGES)</text>
+          <line x1="380" y1="64" x2="434" y2="64" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arr-sky)"/>
+
+          <rect x="440" y="40" width="138" height="48" rx="8" fill="#162238" stroke="#fbbf24" stroke-width="1.8"/>
+          <text x="509" y="61" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">negedge clk_a</text>
+          <text x="509" y="78" text-anchor="middle" fill="#e2e8f0" font-size="10">en_a_neg (= en_a_out)</text>
+
+          <!-- Cross interlock lines -->
+          <path d="M509,88 L509,102 L102,126 L102,138" fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arr-vio)"/>
+          <path d="M509,138 L509,124 L102,100 L102,88" fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arr-vio)"/>
+
+          <!-- Bottom leg (clk_b) -->
+          <rect x="34" y="140" width="136" height="44" rx="7" fill="#162238" stroke="#34d399"/>
+          <text x="102" y="166" text-anchor="middle" fill="#e2e8f0" font-size="10.5">sel &amp;&amp; !en_a_neg</text>
+          <line x1="170" y1="162" x2="224" y2="162" stroke="#34d399" stroke-width="2.2" marker-end="url(#arr-em)"/>
+
+          <rect x="230" y="138" width="150" height="48" rx="8" fill="#162238" stroke="#34d399" stroke-width="1.8"/>
+          <text x="305" y="159" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">u_sync_b (+clk_b)</text>
+          <text x="305" y="176" text-anchor="middle" fill="#94a3b8" font-size="9.5">en_b_pos (STAGES)</text>
+          <line x1="380" y1="162" x2="434" y2="162" stroke="#34d399" stroke-width="2.2" marker-end="url(#arr-em)"/>
+
+          <rect x="440" y="138" width="138" height="48" rx="8" fill="#162238" stroke="#fbbf24" stroke-width="1.8"/>
+          <text x="509" y="159" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">negedge clk_b</text>
+          <text x="509" y="176" text-anchor="middle" fill="#e2e8f0" font-size="10">en_b_neg (= en_b_out)</text>
+
+          <!-- Output OR gate & switch_busy -->
+          <line x1="578" y1="64" x2="660" y2="94" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arr-sky)"/>
+          <line x1="578" y1="162" x2="660" y2="128" stroke="#34d399" stroke-width="2.2" marker-end="url(#arr-em)"/>
+
+          <rect x="666" y="76" width="184" height="72" rx="10" fill="#111b2e" stroke="#a78bfa" stroke-width="2"/>
+          <text x="758" y="99" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">Glitchless Merge</text>
+          <text x="758" y="118" text-anchor="middle" fill="#e2e8f0" font-size="10">clk_out = (clk_a&amp;en_a) | (clk_b&amp;en_b)</text>
+          <text x="758" y="136" text-anchor="middle" fill="#fbbf24" font-size="9.5">switch_busy = en_a_neg==en_b_neg ...</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 Proofs</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_clk_mux.sv · contracts/cdcforge_clk_mux.vfc · lean/CDCForge/ClkMux.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_clk_mux #(.STAGES(2), .VENDOR("GENERIC")) u_clk_mux (
+    .clk_a       (osc_27m),  .rst_a_n (rst_27m_n),
+    .clk_b       (pll_59m),  .rst_b_n (rst_59m_n),
+    .sel         (use_fast_clk),  // hold stable while switch_busy == 1
+    .en_a_out    (en_27m),   .en_b_out (en_59m),
+    .switch_busy (clk_sw_busy),
+    .clk_out     (core_clk)
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>contract CdcForgeClkMux for cdcforge_clk_mux {
+    clock posedge clk_a;
+    require sel_stable_while_switching: prev(switch_busy) =&gt; stable(sel);
+
+    invariant mutual_exclusion: !(en_a_out &amp;&amp; en_b_out);
+    invariant rst_a_disables_a: !rst_a_n =&gt; !en_a_out;
+    invariant rst_b_disables_b: !rst_b_n =&gt; !en_b_out;
+    cover clk_a_active: en_a_out &amp;&amp; !en_b_out;
+    cover clk_b_active: !en_a_out &amp;&amp; en_b_out;
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- ClkMux.lean (∀ stages ≥ 2) + RtlBridge.lean (ClkMuxRtl.next):
+theorem clk_mux_inv_preserved : ClkMuxInv stages s₁ → ClkMuxStep hst s₁ ev s₂ → ClkMuxInv stages s₂
+theorem clk_mux_mutual_exclusion : ClkMuxInv stages s → ¬(s.enANeg = true ∧ s.enBNeg = true)
+theorem clk_mux_safe_switch_from_a_to_b :
+    s₁.enANeg = true → s₁.enBNeg = false → s₂.enANeg = false ∧ ...
+theorem clk_mux_rtl_reset_safe (s : ClkMuxRtl.State) (inp : ClkMuxRtl.Inputs) : ...</pre></div>
+      </div>
+    </article>
+
+    <!-- 12. cdcforge_pulse_accum -->
+    <article class="card" id="mod-accum">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>12. <code>cdcforge_pulse_accum</code> — Zero-Backpressure Back-to-Back Pulse / Credit Accumulator</h3>
+          <p class="sub">Accumulates arbitrary back-to-back source events into a Gray-synchronized modulo-<code>2^COUNT_W</code> counter so a slower destination clock drains every event exactly once without dropping bursts or needing <code>ready</code> backpressure.</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">Zero-Drop Bursts</span>
+          <span class="badge success">PulseAccum.lean + PulseAccumRtl.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>COUNT_W=8, STAGES=2, COORD_RST=0/1</code></div>
+        <div class="meta-kv"><span>VeloFormal Z3:</span> <code>0 violations k=15 · 4/4 NON-VACUOUS · cover @ 6</code></div>
+        <div class="meta-kv"><span>Lean 4:</span> <code>Event conservation + bounded backlog + drain liveness</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 195" xmlns="http://www.w3.org/2000/svg">
+          <line x1="410" y1="14" x2="410" y2="182" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 5"/>
+          <text x="205" y="28" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700" class="sans">Fast Source Domain (src_clk)</text>
+          <text x="645" y="28" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" class="sans">Slow Drain Domain (dst_clk)</text>
+
+          <text x="24" y="88" fill="#e2e8f0" font-size="10.5">src_pulse</text>
+          <line x1="88" y1="84" x2="134" y2="84" stroke="#38bdf8" stroke-width="2.4" marker-end="url(#arr-sky)"/>
+
+          <rect x="140" y="54" width="150" height="60" rx="8" fill="#162238" stroke="#38bdf8" stroke-width="2"/>
+          <text x="215" y="79" text-anchor="middle" fill="#38bdf8" font-size="11.5" font-weight="700">src_count (+1)</text>
+          <text x="215" y="99" text-anchor="middle" fill="#94a3b8" font-size="10">0-cycle ready stall</text>
+
+          <line x1="290" y1="84" x2="344" y2="84" stroke="#38bdf8" stroke-width="2.4" marker-end="url(#arr-sky)"/>
+
+          <rect x="350" y="50" width="140" height="68" rx="9" fill="#162238" stroke="#a78bfa" stroke-width="2"/>
+          <text x="420" y="75" text-anchor="middle" fill="#a78bfa" font-size="11" font-weight="700">cdcforge_gray_sync</text>
+          <text x="420" y="95" text-anchor="middle" fill="#e2e8f0" font-size="10">COUNT_W-bit Gray</text>
+          <text x="420" y="109" text-anchor="middle" fill="#94a3b8" font-size="9">dst_src_bin out</text>
+
+          <line x1="490" y1="84" x2="546" y2="84" stroke="#34d399" stroke-width="2.4" marker-end="url(#arr-em)"/>
+
+          <rect x="552" y="50" width="188" height="68" rx="9" fill="#162238" stroke="#34d399" stroke-width="2"/>
+          <text x="646" y="75" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">Drain Comparator</text>
+          <text x="646" y="94" text-anchor="middle" fill="#e2e8f0" font-size="10">if dst_src_bin != dst_drained:</text>
+          <text x="646" y="109" text-anchor="middle" fill="#fbbf24" font-size="10">dst_drained++, dst_pulse=1</text>
+
+          <line x1="740" y1="84" x2="846" y2="84" stroke="#34d399" stroke-width="2.4" marker-end="url(#arr-em)"/>
+          <text x="794" y="73" text-anchor="middle" fill="#34d399" font-size="10.5">dst_pulse</text>
+          <text x="794" y="103" text-anchor="middle" fill="#94a3b8" font-size="9.5">dst_pending[W-1:0]</text>
+
+          <rect x="140" y="138" width="600" height="32" rx="7" fill="#111b2e" stroke="#2a3a57"/>
+          <text x="440" y="158" text-anchor="middle" fill="#94a3b8" font-size="10">Conservation Invariant: dstDrained ≤ dstSeenBin ≤ srcBin  (backlog &lt; 2^(COUNT_W-1) before wrap) · Optional COORD_RST=1</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 Proofs</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_pulse_accum.sv · contracts/cdcforge_pulse_accum.vfc · lean/CDCForge/PulseAccum.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_pulse_accum #(.COUNT_W(8), .STAGES(2), .COORD_RST(1)) u_cred_accum (
+    .src_clk     (fast_clk),  .src_rst_n   (fast_rst_n),
+    .src_pulse   (pkt_tx_ok), .src_count   (tx_total),
+    .dst_clk     (slow_clk),  .dst_rst_n   (slow_rst_n),
+    .dst_pulse   (slow_cred_tick),
+    .dst_pending (pending_backlog)
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>contract CdcForgePulseAccum for cdcforge_pulse_accum {
+    clock posedge src_clk;
+    require steady_src_rst: src_rst_n == 1;
+    require steady_dst_rst: dst_rst_n == 1;
+
+    invariant gray_counter_encoded:
+        u_cnt_sync.src_gray == ((src_count &gt;&gt; 1) ^ src_count);
+    invariant drain_never_exceeds_seen:
+        dst_drained &lt;= u_cnt_sync.dst_bin || dst_drained &gt; 128;
+    invariant no_spurious_drain:
+        (prev(dst_rst_n) &amp;&amp; !prev(dst_pulse) &amp;&amp; dst_pulse) =&gt; (prev(u_cnt_sync.dst_bin) != prev(dst_drained));
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- PulseAccum.lean (∀ aw, ∀ stages ≥ 2) + RtlBridge.lean:
+theorem pulse_accum_inv_preserved : PulseAccumInv aw stages s₁ → ... → PulseAccumInv aw stages s₂
+theorem pulse_accum_conservation : s.dstDrained ≤ s.dstSeenBin ∧ s.dstSeenBin ≤ s.srcBin
+theorem pulse_accum_no_spurious_drain : s.dstSeenBin = s.dstDrained → s₂.dstPulse = false
+theorem pulse_accum_drain_liveness : s.dstDrained &lt; s.dstSeenBin → s₂.dstDrained = s.dstDrained + 1
+theorem pulse_accum_rtl_reset_safe (s : PulseAccumRtl.State) (inp : PulseAccumRtl.Inputs) : ...</pre></div>
+      </div>
+    </article>
+
+    <!-- 13. cdcforge_snapshot_sync -->
+    <article class="card" id="mod-snap">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>13. <code>cdcforge_snapshot_sync</code> — Autonomous Periodic Telemetry Snapshot</h3>
+          <p class="sub">Zero-boilerplate continuous closed-loop multi-bit sampler built atop <code>cdcforge_mcp_reg</code> (<code>src_valid=1'b1</code>): automatically captures coherent <code>src_data</code> words whenever the previous ack returns and latches sticky <code>dst_valid</code>.</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">Auto-Sampling Telemetry</span>
+          <span class="badge success">SnapshotSync.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>DATA_W=32, STAGES=2, COORD_RST=0/1</code></div>
+        <div class="meta-kv"><span>VeloFormal Z3:</span> <code>PROVED (k=1) · 4/4 NON-VACUOUS · cover @ 8</code></div>
+        <div class="meta-kv"><span>Lean 4:</span> <code>Sticky dst_valid + atomic zero-bit-tearing snapshot</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 185" xmlns="http://www.w3.org/2000/svg">
+          <line x1="420" y1="12" x2="420" y2="174" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 5"/>
+          <text x="210" y="26" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700" class="sans">Sensor / CSR Domain (src_clk)</text>
+          <text x="650" y="26" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" class="sans">Monitor / CPU Domain (dst_clk)</text>
+
+          <rect x="30" y="64" width="132" height="44" rx="8" fill="#162238" stroke="#38bdf8"/>
+          <text x="96" y="84" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="700">Live src_data</text>
+          <text x="96" y="100" text-anchor="middle" fill="#94a3b8" font-size="9.5">src_valid = 1'b1</text>
+          <line x1="162" y1="86" x2="246" y2="86" stroke="#38bdf8" stroke-width="2.4" marker-end="url(#arr-sky)"/>
+
+          <rect x="252" y="48" width="236" height="76" rx="9" fill="#162238" stroke="#a78bfa" stroke-width="2"/>
+          <text x="370" y="72" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">cdcforge_mcp_reg (u_mcp)</text>
+          <text x="370" y="92" text-anchor="middle" fill="#e2e8f0" font-size="10">req/ack toggle + frozen hold_reg</text>
+          <text x="370" y="110" text-anchor="middle" fill="#94a3b8" font-size="9.5">re-samples automatically when ack returns</text>
+
+          <line x1="488" y1="74" x2="574" y2="74" stroke="#34d399" stroke-width="2.4" marker-end="url(#arr-em)"/>
+          <line x1="488" y1="100" x2="574" y2="100" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-amb)"/>
+          <text x="531" y="65" text-anchor="middle" fill="#34d399" font-size="10">dst_data</text>
+          <text x="531" y="115" text-anchor="middle" fill="#fbbf24" font-size="10">dst_updated</text>
+
+          <rect x="580" y="48" width="260" height="76" rx="9" fill="#111b2e" stroke="#34d399" stroke-width="2"/>
+          <text x="710" y="70" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">Sticky Valid &amp; Atomic Word</text>
+          <text x="710" y="90" text-anchor="middle" fill="#e2e8f0" font-size="10">dst_valid &lt;= dst_valid || dst_updated</text>
+          <text x="710" y="109" text-anchor="middle" fill="#94a3b8" font-size="9.5">COORD_RST &amp;&amp; !src_rst_n =&gt; dst_valid &lt;= 0</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 Proofs</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_snapshot_sync.sv · contracts/cdcforge_snapshot_sync.vfc · lean/CDCForge/SnapshotSync.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_snapshot_sync #(.DATA_W(32), .STAGES(2), .COORD_RST(1)) u_temp_snap (
+    .src_clk     (adc_clk),    .src_rst_n   (adc_rst_n),
+    .src_data    (raw_temp_word),
+    .dst_clk     (axi_clk),    .dst_rst_n   (axi_rst_n),
+    .dst_valid   (reg_temp_valid),
+    .dst_updated (reg_temp_tick),
+    .dst_data    (reg_temp_word)
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>contract CdcForgeSnapshotSync for cdcforge_snapshot_sync {
+    clock posedge src_clk;
+    require steady_src_rst: src_rst_n == 1;
+    require steady_dst_rst: dst_rst_n == 1;
+
+    invariant hold_quiescent_when_busy:
+        prev(src_rst_n &amp;&amp; !u_mcp.src_ready) =&gt; stable(u_mcp.hold_reg);
+    invariant valid_sticky:
+        prev(dst_rst_n &amp;&amp; dst_valid) =&gt; dst_valid;
+    invariant coherent_snapshot_on_update:
+        (prev(dst_rst_n) &amp;&amp; !prev(dst_updated) &amp;&amp; dst_updated) =&gt; (dst_data == prev(u_mcp.hold_reg));
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- SnapshotSync.lean (∀ dw, ∀ stages ≥ 2, composes McpReg):
+theorem snapshot_inv_init : SnapshotInv dw stages (SnapshotState.init dw stages)
+theorem snapshot_inv_preserved : SnapshotInv dw stages s₁ → SnapshotStep hst s₁ ev s₂ → SnapshotInv dw stages s₂
+theorem snapshot_valid_monotonic : s₁.dstValid = true → SnapshotStep hst s₁ ev s₂ → s₂.dstValid = true
+theorem snapshot_no_bit_tearing : s₁.dstValid = true → ∃ word, word ∈ s₁.mcp.srcHistory ∧ s₁.mcp.dstData = word</pre></div>
+      </div>
+    </article>
+
+    <!-- 14. cdcforge_req_resp -->
+    <article class="card" id="mod-reqresp">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>14. <code>cdcforge_req_resp</code> — Bidirectional Atomic Request / Response Bridge</h3>
+          <p class="sub">Closed-loop CSR/RPC crossing using zero-RDC holding registers (<code>req_hold</code>, <code>resp_hold</code>), forward/reverse 2-phase toggle signaling, strict valid/ready channel stability, and an optional bounded watchdog (<code>TIMEOUT_W</code>).</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">Zero-RDC Closed Loop</span>
+          <span class="badge success">ReqResp.lean + ReqRespRtl.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>REQ_W=32, RESP_W=32, TIMEOUT_W=0..N, COORD_RST=0/1</code></div>
+        <div class="meta-kv"><span>VeloFormal Z3:</span> <code>0 violations depth=25 · 4/4 NON-VACUOUS · roundtrip @ 15</code></div>
+        <div class="meta-kv"><span>Lean 4:</span> <code>Roundtrip refinement + bidirectional hold quiescence</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 220" xmlns="http://www.w3.org/2000/svg">
+          <line x1="440" y1="12" x2="440" y2="208" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 5"/>
+          <text x="220" y="26" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700" class="sans">Initiator Domain (src_clk)</text>
+          <text x="660" y="26" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" class="sans">Responder Domain (dst_clk)</text>
+
+          <!-- Forward Request Path -->
+          <rect x="44" y="44" width="166" height="58" rx="8" fill="#162238" stroke="#38bdf8" stroke-width="2"/>
+          <text x="127" y="68" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">req_hold (no arst)</text>
+          <text x="127" y="88" text-anchor="middle" fill="#94a3b8" font-size="9.5">frozen while !src_req_ready</text>
+
+          <line x1="210" y1="73" x2="366" y2="73" stroke="#38bdf8" stroke-width="2.4" marker-end="url(#arr-sky)"/>
+          <rect x="372" y="50" width="136" height="46" rx="8" fill="#162238" stroke="#a78bfa" stroke-width="1.8"/>
+          <text x="440" y="70" text-anchor="middle" fill="#a78bfa" font-size="10.5" font-weight="700">u_req_sync</text>
+          <text x="440" y="86" text-anchor="middle" fill="#94a3b8" font-size="9.5">src_req_tog -&gt; dst</text>
+
+          <line x1="508" y1="73" x2="660" y2="73" stroke="#34d399" stroke-width="2.4" marker-end="url(#arr-em)"/>
+          <rect x="666" y="44" width="170" height="58" rx="8" fill="#162238" stroke="#34d399" stroke-width="2"/>
+          <text x="751" y="68" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">Dst FSM (3 states)</text>
+          <text x="751" y="88" text-anchor="middle" fill="#e2e8f0" font-size="9.5">dst_req_valid -&gt; dst_resp_valid</text>
+
+          <!-- Reverse Response Path -->
+          <rect x="666" y="128" width="170" height="58" rx="8" fill="#162238" stroke="#fbbf24" stroke-width="2"/>
+          <text x="751" y="152" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">resp_hold (no arst)</text>
+          <text x="751" y="172" text-anchor="middle" fill="#94a3b8" font-size="9.5">toggles dst_ack_tog</text>
+
+          <line x1="666" y1="157" x2="514" y2="157" stroke="#fbbf24" stroke-width="2.4" marker-end="url(#arr-amb)"/>
+          <rect x="372" y="134" width="136" height="46" rx="8" fill="#162238" stroke="#a78bfa" stroke-width="1.8"/>
+          <text x="440" y="154" text-anchor="middle" fill="#a78bfa" font-size="10.5" font-weight="700">u_ack_sync</text>
+          <text x="440" y="170" text-anchor="middle" fill="#94a3b8" font-size="9.5">dst_ack_tog -&gt; src</text>
+
+          <line x1="372" y1="157" x2="216" y2="157" stroke="#fbbf24" stroke-width="2.4" marker-end="url(#arr-amb)"/>
+          <rect x="44" y="128" width="166" height="58" rx="8" fill="#111b2e" stroke="#fbbf24" stroke-width="1.8"/>
+          <text x="127" y="152" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700">src_resp + Watchdog</text>
+          <text x="127" y="172" text-anchor="middle" fill="#94a3b8" font-size="9.5">valid stable; opt src_timeout</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 Proofs</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_req_resp.sv · contracts/cdcforge_req_resp.vfc · lean/CDCForge/ReqResp.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_req_resp #(.REQ_W(32), .RESP_W(32), .STAGES(2), .TIMEOUT_W(8)) u_csr_rpc (
+    .src_clk (cpu_clk),    .src_rst_n (cpu_rst_n),
+    .src_req_valid  (c_rv), .src_req_ready  (c_rr), .src_req_data  (c_rd),
+    .src_resp_valid (c_bv), .src_resp_ready (c_br), .src_resp_data (c_bd), .src_timeout (rpc_to),
+    .dst_clk (per_clk),    .dst_rst_n (per_rst_n),
+    .dst_req_valid  (p_rv), .dst_req_ready  (p_rr), .dst_req_data  (p_rd),
+    .dst_resp_valid (p_bv), .dst_resp_ready (p_br), .dst_resp_data (p_bd)
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>contract CdcForgeReqResp for cdcforge_req_resp {
+    clock posedge src_clk;
+    require steady_src_rst: src_rst_n == 1;
+    require steady_dst_rst: dst_rst_n == 1;
+
+    invariant req_hold_stable_while_busy:
+        prev(src_rst_n &amp;&amp; !src_req_ready) =&gt; stable(req_hold);
+    invariant dst_req_axi_stable:
+        prev(dst_rst_n &amp;&amp; dst_req_valid &amp;&amp; !dst_req_ready) =&gt; (dst_req_valid &amp;&amp; stable(dst_req_data));
+    invariant src_resp_axi_stable:
+        prev(src_rst_n &amp;&amp; src_resp_valid &amp;&amp; !src_resp_ready) =&gt; (src_resp_valid &amp;&amp; stable(src_resp_data));
+    invariant ready_excludes_pending_resp:
+        src_req_ready =&gt; (!src_resp_valid &amp;&amp; !src_wait_ack);
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- ReqResp.lean (∀ reqW, respW, stages ≥ 2, timeoutMax) + RtlBridge.lean:
+theorem req_hold_quiescent_at_dst : ReqRespInv ... s → s.dstState ≠ .idle → s.reqWire.pendingOld = none
+theorem resp_hold_quiescent_at_src : ReqRespInv ... s → s.srcRespValid = true → s.ackWire.pendingOld = none
+theorem req_resp_transaction_conservation : s.srcLog.length = s.srcDoneLog.length + inFlight
+theorem req_resp_roundtrip_refinement : s.srcDoneLog = s.dstLog ...
+theorem req_resp_timeout_preserves_inv : ... -- TIMEOUT watchdog never corrupts in-flight ownership</pre></div>
+      </div>
+    </article>
+
+    <!-- 15. cdcforge_bram_fifo -->
+    <article class="card" id="mod-bram">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>15. <code>cdcforge_bram_fifo</code> — Synchronous-Read BRAM Async FIFO with FWFT &amp; Levels</h3>
+          <p class="sub">Deep FPGA Block-RAM async FIFO (<code>(* ram_style="block", syn_ramstyle="block_ram" *)</code>) combining <code>bram_q &lt;= mem[raddr]</code> synchronous read with a 1-entry zero-bubble FWFT output prefetch stage and conservative synchronized <code>wlevel</code> / <code>rlevel</code> flags.</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">BRAM + 1-Stage FWFT</span>
+          <span class="badge success">BramFifo.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>DATA_W=16, ADDR_W=4..N, ALMOST_FULL/EMPTY_THRESH, COORD_RST</code></div>
+        <div class="meta-kv"><span>VeloFormal Z3:</span> <code>0 violations k=15 · 7/7 NON-VACUOUS · 2/2 REACHED</code></div>
+        <div class="meta-kv"><span>Lean 4:</span> <code>Queue refinement + conservative level bounds</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 215" xmlns="http://www.w3.org/2000/svg">
+          <line x1="420" y1="14" x2="420" y2="200" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 5"/>
+          <text x="210" y="28" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700" class="sans">Write Domain (wclk)</text>
+          <text x="650" y="28" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" class="sans">Read Domain (rclk)</text>
+
+          <rect x="28" y="48" width="176" height="72" rx="8" fill="#162238" stroke="#38bdf8" stroke-width="1.8"/>
+          <text x="116" y="70" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">Write Control</text>
+          <text x="116" y="88" text-anchor="middle" fill="#e2e8f0" font-size="10">wlevel = wbin - wq2_rbin</text>
+          <text x="116" y="106" text-anchor="middle" fill="#fbbf24" font-size="9.5">walmost_full, wfull</text>
+          <line x1="204" y1="84" x2="292" y2="84" stroke="#38bdf8" stroke-width="2.4" marker-end="url(#arr-sky)"/>
+
+          <rect x="298" y="46" width="214" height="76" rx="9" fill="#162238" stroke="#a78bfa" stroke-width="2"/>
+          <text x="405" y="70" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">True Dual-Port BRAM</text>
+          <text x="405" y="89" text-anchor="middle" fill="#e2e8f0" font-size="10">sync write @ wclk | sync read @ rclk</text>
+          <text x="405" y="107" text-anchor="middle" fill="#94a3b8" font-size="9.5">bram_q &lt;= mem[raddr]</text>
+          <line x1="512" y1="84" x2="574" y2="84" stroke="#34d399" stroke-width="2.4" marker-end="url(#arr-em)"/>
+
+          <rect x="580" y="46" width="268" height="76" rx="9" fill="#111b2e" stroke="#34d399" stroke-width="2"/>
+          <text x="714" y="68" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700">1-Entry FWFT Prefetch Stage</text>
+          <text x="714" y="88" text-anchor="middle" fill="#e2e8f0" font-size="10">out_valid = ~rempty | rdata = bram_q</text>
+          <text x="714" y="107" text-anchor="middle" fill="#fbbf24" font-size="9.5">rlevel = (rq2_wbin - rbin) + out_valid</text>
+
+          <rect x="140" y="144" width="600" height="44" rx="8" fill="#111b2e" stroke="#2a3a57"/>
+          <text x="440" y="164" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="700">Dual Gray Pointer Sync + Gray-to-Bin Level Conversion</text>
+          <text x="440" y="180" text-anchor="middle" fill="#94a3b8" font-size="9.5">Lean 4 Proof: exact_occ ≤ wlevel ≤ 2^aw  and  rlevel ≤ exact_occ (strictly conservative bounds)</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 Proofs</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_bram_fifo.sv · contracts/cdcforge_bram_fifo.vfc · lean/CDCForge/BramFifo.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_bram_fifo #(
+    .DATA_W(32), .ADDR_W(9), .STAGES(2),
+    .ALMOST_FULL_THRESH(480), .ALMOST_EMPTY_THRESH(16), .COORD_RST(1)
+) u_deep_fifo (
+    .wclk(wr_clk), .wrst_n(wr_rst_n), .winc(push), .wdata(din),
+    .wfull(full),  .walmost_full(afull), .wlevel(wr_occ),
+    .rclk(rd_clk), .rrst_n(rd_rst_n), .rinc(pop),  .rdata(dout),
+    .rempty(empty), .ralmost_empty(aempty), .rlevel(rd_occ)
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>contract CdcForgeBramFifo for cdcforge_bram_fifo {
+    clock posedge wclk;
+    require steady_wrst: wrst_n == 1;
+    require steady_rrst: rrst_n == 1;
+
+    invariant occupancy_bounded:       (wbin - rbin) &lt;= 16;
+    invariant no_overflow:             prev(wrst_n &amp;&amp; wfull) =&gt; (stable(wbin) &amp;&amp; stable(wptr));
+    invariant almost_full_consistent:  walmost_full == (wfull || (wlevel &gt;= 12));
+    invariant almost_empty_consistent: ralmost_empty == (rempty || (rlevel &lt;= 4));
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- BramFifo.lean (composes AsyncFifo + 1-entry FWFT register, ∀ dw, ∀ aw ≥ 1, ∀ stages ≥ 2):
+theorem bram_fifo_wlevel_conservative_upper_bound : s.trueOccupancy ≤ s.wlevel
+theorem bram_fifo_rlevel_conservative_lower_bound : s.rlevel ≤ s.trueOccupancy
+theorem bram_fifo_queue_refinement :
+    s.base.wLog = s.outLog ++ (s.fwftHeadList ++ s.base.fifoContents) ∧ s.trueOccupancy ≤ 2 ^ aw + 1</pre></div>
+      </div>
+    </article>
+
+    <!-- 16. cdcforge_axis_cdc -->
+    <article class="card" id="mod-axis">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>16. <code>cdcforge_axis_cdc</code> — AXI4-Stream Clock Domain Crossing Bridge</h3>
+          <p class="sub">Zero-overhead AXI4-Stream wrapper packing <code>{TDATA, TKEEP, TLAST, TUSER}</code> across <code>cdcforge_skid_buffer</code> (<code>USE_SKID=1</code>, 0 BRAM) or <code>cdcforge_bram_fifo</code> (<code>USE_SKID=0</code>, deep BRAM) with strict VALID/payload backpressure compliance.</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">AXI4-Stream Protocol</span>
+          <span class="badge success">ProtocolBridges.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>DATA_W=32, USER_W=1, ADDR_W=4, USE_SKID=1/0, COORD_RST</code></div>
+        <div class="meta-kv"><span>VeloFormal Z3:</span> <code>PROVED (k=1) · NON-VACUOUS · 2/2 REACHED</code></div>
+        <div class="meta-kv"><span>Lean 4:</span> <code>Bijective beat pack/unpack + TDATA/TKEEP/TLAST/TUSER stability</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 185" xmlns="http://www.w3.org/2000/svg">
+          <line x1="440" y1="12" x2="440" y2="174" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 5"/>
+          <text x="220" y="26" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700" class="sans">Slave AXIS (s_axis_aclk)</text>
+          <text x="660" y="26" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" class="sans">Master AXIS (m_axis_aclk)</text>
+
+          <rect x="28" y="48" width="194" height="72" rx="8" fill="#162238" stroke="#38bdf8" stroke-width="1.8"/>
+          <text x="125" y="70" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">Pack Beat (s_pack)</text>
+          <text x="125" y="90" text-anchor="middle" fill="#e2e8f0" font-size="9.5">{TDATA, TKEEP, TLAST, TUSER}</text>
+          <text x="125" y="108" text-anchor="middle" fill="#94a3b8" font-size="9.5">tvalid / tready</text>
+
+          <line x1="222" y1="84" x2="294" y2="84" stroke="#38bdf8" stroke-width="2.4" marker-end="url(#arr-sky)"/>
+
+          <rect x="300" y="44" width="280" height="80" rx="9" fill="#162238" stroke="#a78bfa" stroke-width="2"/>
+          <text x="440" y="68" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">Selectable Backing Core</text>
+          <text x="440" y="89" text-anchor="middle" fill="#e2e8f0" font-size="10">USE_SKID=1: cdcforge_skid_buffer (FF)</text>
+          <text x="440" y="108" text-anchor="middle" fill="#94a3b8" font-size="10">USE_SKID=0: cdcforge_bram_fifo (BRAM)</text>
+
+          <line x1="580" y1="84" x2="650" y2="84" stroke="#34d399" stroke-width="2.4" marker-end="url(#arr-em)"/>
+
+          <rect x="656" y="48" width="194" height="72" rx="8" fill="#111b2e" stroke="#34d399" stroke-width="1.8"/>
+          <text x="753" y="70" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">Unpack Beat (m_pack)</text>
+          <text x="753" y="90" text-anchor="middle" fill="#e2e8f0" font-size="9.5">{TDATA, TKEEP, TLAST, TUSER}</text>
+          <text x="753" y="108" text-anchor="middle" fill="#fbbf24" font-size="9.5">strict !m_tready hold</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 Proofs</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_axis_cdc.sv · contracts/cdcforge_axis_cdc.vfc · lean/CDCForge/ProtocolBridges.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_axis_cdc #(.DATA_W(64), .USER_W(4), .USE_SKID(1), .COORD_RST(1)) u_pkt_axis (
+    .s_axis_aclk    (eth_rx_clk),   .s_axis_aresetn (eth_rx_rstn),
+    .s_axis_tvalid  (s_tv),         .s_axis_tready  (s_tr),
+    .s_axis_tdata   (s_td),         .s_axis_tkeep   (s_tk),
+    .s_axis_tlast   (s_tl),         .s_axis_tuser   (s_tu),
+    .m_axis_aclk    (dma_clk),      .m_axis_aresetn (dma_rstn),
+    .m_axis_tvalid  (m_tv),         .m_axis_tready  (m_tr),
+    .m_axis_tdata   (m_td),         .m_axis_tkeep   (m_tk),
+    .m_axis_tlast   (m_tl),         .m_axis_tuser   (m_tu)
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>contract CdcForgeAxisCdc for cdcforge_axis_cdc {
+    clock posedge s_axis_aclk;
+    require steady_s_rst: s_axis_aresetn == 1;
+    require steady_m_rst: m_axis_aresetn == 1;
+
+    invariant axi_stream_m_valid_stable:
+        prev(m_axis_aresetn &amp;&amp; m_axis_tvalid &amp;&amp; !m_axis_tready) =&gt;
+            (m_axis_tvalid &amp;&amp; stable(m_axis_tdata) &amp;&amp; stable(m_axis_tkeep) &amp;&amp; stable(m_axis_tlast) &amp;&amp; stable(m_axis_tuser));
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- ProtocolBridges.lean (exact BitVec pack/unpack bijection + SkidBuffer stability):
+theorem axisBeat_unpack_pack : AxisBeat.unpack (AxisBeat.pack b) = b
+theorem axisBeat_pack_unpack : AxisBeat.pack (AxisBeat.unpack v) = v
+theorem axis_cdc_axi_stream_stability : mValid = true → !dstReady → mValid' = true ∧ outBeat' = outBeat
+theorem axis_cdc_metadata_refinement : s.skid.fifo.wLog.map unpack = ... ++ s.skid.fifo.fifoContents.map unpack</pre></div>
+      </div>
+    </article>
+
+    <!-- 17. cdcforge_axil_cdc -->
+    <article class="card" id="mod-axil">
+      <div class="card-head">
+        <div class="card-title-group">
+          <h3>17. <code>cdcforge_axil_cdc</code> — AXI4-Lite Register Bus Clock Domain Crossing Bridge</h3>
+          <p class="sub">Full serialized AXI4-Lite slave-to-master CDC bridge built atop <code>cdcforge_req_resp</code>: serializes <code>AW+W+B</code> writes and <code>AR+R</code> reads cleanly across clocks, enforces strict B/R channel stability, and prevents simultaneous B+R collisions.</p>
+        </div>
+        <div class="badge-row">
+          <span class="badge">AXI4-Lite AW/W/B &amp; AR/R</span>
+          <span class="badge success">ProtocolBridges.lean</span>
+        </div>
+      </div>
+
+      <div class="meta-strip">
+        <div class="meta-kv"><span>Params:</span> <code>ADDR_W=16, DATA_W=32, STAGES=2, TIMEOUT_W, COORD_RST</code></div>
+        <div class="meta-kv"><span>VeloFormal Z3:</span> <code>PROVED (k=1, depth 30) · 3/3 NON-VACUOUS · B/R covers @ 21</code></div>
+        <div class="meta-kv"><span>Lean 4:</span> <code>Response pack/unpack bijection + read/write refinement</code></div>
+      </div>
+
+      <div class="svg-frame">
+        <svg viewBox="0 0 880 205" xmlns="http://www.w3.org/2000/svg">
+          <line x1="440" y1="12" x2="440" y2="192" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 5"/>
+          <text x="220" y="26" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700" class="sans">Slave AXI4-Lite (s_axil_aclk)</text>
+          <text x="660" y="26" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" class="sans">Master AXI4-Lite (m_axil_aclk)</text>
+
+          <rect x="26" y="44" width="224" height="120" rx="9" fill="#162238" stroke="#38bdf8" stroke-width="2"/>
+          <text x="138" y="66" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700">Slave AXI4-Lite FSM</text>
+          <text x="138" y="88" text-anchor="middle" fill="#e2e8f0" font-size="10">AW + W =&gt; {1, addr, wdata, wstrb}</text>
+          <text x="138" y="108" text-anchor="middle" fill="#e2e8f0" font-size="10">AR     =&gt; {0, addr, 0, 0}</text>
+          <text x="138" y="129" text-anchor="middle" fill="#fbbf24" font-size="9.5">BVALID / RVALID hold under !READY</text>
+          <text x="138" y="148" text-anchor="middle" fill="#94a3b8" font-size="9">!(s_axil_bvalid &amp;&amp; s_axil_rvalid)</text>
+
+          <line x1="250" y1="84" x2="342" y2="84" stroke="#38bdf8" stroke-width="2.4" marker-end="url(#arr-sky)"/>
+          <line x1="342" y1="126" x2="256" y2="126" stroke="#fbbf24" stroke-width="2.4" marker-end="url(#arr-amb)"/>
+
+          <rect x="348" y="54" width="184" height="100" rx="9" fill="#162238" stroke="#a78bfa" stroke-width="2"/>
+          <text x="440" y="80" text-anchor="middle" fill="#a78bfa" font-size="11.5" font-weight="700">cdcforge_req_resp</text>
+          <text x="440" y="102" text-anchor="middle" fill="#e2e8f0" font-size="10">REQ_W = 1+A+D+STRB</text>
+          <text x="440" y="121" text-anchor="middle" fill="#e2e8f0" font-size="10">RESP_W = DATA_W + 2</text>
+          <text x="440" y="140" text-anchor="middle" fill="#94a3b8" font-size="9">opt s_axil_timeout</text>
+
+          <line x1="532" y1="84" x2="622" y2="84" stroke="#34d399" stroke-width="2.4" marker-end="url(#arr-em)"/>
+          <line x1="622" y1="126" x2="538" y2="126" stroke="#fbbf24" stroke-width="2.4" marker-end="url(#arr-amb)"/>
+
+          <rect x="628" y="44" width="224" height="120" rx="9" fill="#111b2e" stroke="#34d399" stroke-width="2"/>
+          <text x="740" y="66" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700">Master AXI4-Lite FSM</text>
+          <text x="740" y="88" text-anchor="middle" fill="#e2e8f0" font-size="10">Issues independent AW + W</text>
+          <text x="740" y="108" text-anchor="middle" fill="#e2e8f0" font-size="10">or AR; captures BRESP / RDATA</text>
+          <text x="740" y="129" text-anchor="middle" fill="#fbbf24" font-size="9.5">Returns {rdata, resp} atomically</text>
+          <text x="740" y="148" text-anchor="middle" fill="#94a3b8" font-size="9">Supports STAGES, COORD_RST</text>
+        </svg>
+      </div>
+
+      <div class="code-panel" data-code-group>
+        <div class="code-tabs">
+          <div class="code-tab-btns">
+            <button class="ctab active" data-ctab="sv">SystemVerilog</button>
+            <button class="ctab vfc" data-ctab="vfc">VeloFormal .vfc</button>
+            <button class="ctab lean" data-ctab="lean">Lean 4 Proofs</button>
+          </div>
+          <span class="code-path">rtl/cdcforge_axil_cdc.sv · contracts/cdcforge_axil_cdc.vfc · lean/CDCForge/ProtocolBridges.lean</span>
+        </div>
+        <div class="code-body active" data-cbody="sv"><pre>cdcforge_axil_cdc #(.ADDR_W(16), .DATA_W(32), .STAGES(2), .TIMEOUT_W(10), .COORD_RST(1)) u_axil_cdc (
+    .s_axil_aclk    (axi_cpu_clk),  .s_axil_aresetn (axi_cpu_rstn),
+    .s_axil_awaddr  (s_awaddr),     .s_axil_awvalid (s_awvalid), .s_axil_awready (s_awready),
+    .s_axil_wdata   (s_wdata),      .s_axil_wstrb   (s_wstrb),   .s_axil_wvalid  (s_wvalid), .s_axil_wready (s_wready),
+    .s_axil_bresp   (s_bresp),      .s_axil_bvalid  (s_bvalid),  .s_axil_bready  (s_bready),
+    .s_axil_araddr  (s_araddr),     .s_axil_arvalid (s_arvalid), .s_axil_arready (s_arready),
+    .s_axil_rdata   (s_rdata),      .s_axil_rresp   (s_rresp),   .s_axil_rvalid  (s_rvalid), .s_axil_rready (s_rready),
+    .s_axil_timeout (axil_timeout),
+    .m_axil_aclk    (csr_clk),      .m_axil_aresetn (csr_rstn), /* ... m_axil_* master ports ... */
+);</pre></div>
+        <div class="code-body" data-cbody="vfc"><pre>contract CdcForgeAxilCdc for cdcforge_axil_cdc {
+    clock posedge s_axil_aclk;
+    require steady_s_rst: s_axil_aresetn == 1;
+    require steady_m_rst: m_axil_aresetn == 1;
+
+    invariant s_bvalid_stable_under_backpressure:
+        prev(s_axil_aresetn &amp;&amp; s_axil_bvalid &amp;&amp; !s_axil_bready) =&gt; (s_axil_bvalid &amp;&amp; stable(s_axil_bresp));
+    invariant s_rvalid_stable_under_backpressure:
+        prev(s_axil_aresetn &amp;&amp; s_axil_rvalid &amp;&amp; !s_axil_rready) =&gt; (s_axil_rvalid &amp;&amp; stable(s_axil_rdata) &amp;&amp; stable(s_axil_rresp));
+    invariant single_outstanding_resp: !(s_axil_bvalid &amp;&amp; s_axil_rvalid);
+}</pre></div>
+        <div class="code-body" data-cbody="lean"><pre>-- ProtocolBridges.lean (composes ReqResp + BitVec pack/unpack bijections):
+theorem axilResp_unpack_pack : AxilResp.unpack (AxilResp.pack r) = r
+theorem axilResp_pack_unpack : AxilResp.pack (AxilResp.unpack v) = v
+theorem axil_cdc_resp_integrity :
+    s.rr.srcRespValid = true → AxilResp.unpack s.rr.srcRespData ∈ s.dstRespLog.map AxilResp.unpack
+theorem axil_cdc_read_write_refinement : s.rr.srcDoneLog = s.rr.dstLog ∧ ...</pre></div>
+      </div>
+    </article>
+
+  </section>
+
+  <!-- ======================================================================= -->
+  <!-- TAB 5: VENDOR SLEC, NEGATIVE TESTS & CLI PLAYBOOK                       -->
   <!-- ======================================================================= -->
   <section id="tab-slec" class="tab-panel">
 
@@ -1622,6 +2360,15 @@ veloformal audit rtl/cdcforge_sync_ff.sv rtl/cdcforge_gray_sync.sv \
 veloformal contract rtl/cdcforge_sync_ff.sv -G STAGES=4 \
     --spec contracts/cdcforge_sync_ff_4s.vfc --top cdcforge_sync_ff --solver z3 --vacuity
 
+veloformal contract rtl/cdcforge_sync_ff.sv rtl/cdcforge_edge_sync.sv \
+    --spec contracts/cdcforge_edge_sync.vfc --top cdcforge_edge_sync --solver z3 --vacuity
+veloformal contract rtl/cdcforge_sync_ff.sv rtl/cdcforge_clk_mux.sv \
+    --spec contracts/cdcforge_clk_mux.vfc --top cdcforge_clk_mux --solver z3 --vacuity --depth 15
+veloformal contract rtl/cdcforge_sync_ff.sv rtl/cdcforge_gray_sync.sv rtl/cdcforge_bram_fifo.sv \
+    --spec contracts/cdcforge_bram_fifo.vfc --top cdcforge_bram_fifo --solver z3 --vacuity --depth 15
+veloformal contract rtl/cdcforge_sync_ff.sv rtl/cdcforge_req_resp.sv rtl/cdcforge_axil_cdc.sv \
+    --spec contracts/cdcforge_axil_cdc.vfc --top cdcforge_axil_cdc --solver z3 --vacuity --depth 30
+
 veloformal equiv \
     --gold rtl/cdcforge_sync_ff.sv --gold rtl/cdcforge_vendor_wrappers.sv --gold-top cdcforge_sync_generic_3s \
     --gate rtl/cdcforge_sync_ff.sv --gate rtl/cdcforge_vendor_wrappers.sv --gate-top cdcforge_sync_rtg4 \
@@ -1633,10 +2380,18 @@ lake build CDCForge CDCForge.RtlBridge
 lake env lean CDCForge/Audit.lean
 lake env lean CDCForge/RtlBridge.lean
 
-# Emit raw pre-clk2fflogic SV -&gt; Lean 4 model, audit kernel axioms, &amp; verify .vfcert:
+# Emit raw pre-clk2fflogic SV -&gt; Lean 4 models (PulseSyncRtl, EdgeSyncRtl, ClkMuxRtl, PulseAccumRtl, ReqRespRtl):
 veloformal lean emit rtl/cdcforge_sync_ff.sv rtl/cdcforge_pulse_sync.sv \
     --top cdcforge_pulse_sync --spec lean/specs/cdcforge_pulse_sync.cameo \
     --out lean/CDCForge/Generated/PulseSyncRtl.lean --module-name CDCForge.Generated.PulseSyncRtl
+veloformal lean emit rtl/cdcforge_sync_ff.sv rtl/cdcforge_edge_sync.sv \
+    --top cdcforge_edge_sync --out lean/CDCForge/Generated/EdgeSyncRtl.lean --module-name CDCForge.Generated.EdgeSyncRtl
+veloformal lean emit rtl/cdcforge_sync_ff.sv rtl/cdcforge_clk_mux.sv \
+    --top cdcforge_clk_mux --out lean/CDCForge/Generated/ClkMuxRtl.lean --module-name CDCForge.Generated.ClkMuxRtl
+veloformal lean emit rtl/cdcforge_sync_ff.sv rtl/cdcforge_gray_sync.sv rtl/cdcforge_pulse_accum.sv \
+    --top cdcforge_pulse_accum --out lean/CDCForge/Generated/PulseAccumRtl.lean --module-name CDCForge.Generated.PulseAccumRtl
+veloformal lean emit rtl/cdcforge_sync_ff.sv rtl/cdcforge_req_resp.sv \
+    --top cdcforge_req_resp --out lean/CDCForge/Generated/ReqRespRtl.lean --module-name CDCForge.Generated.ReqRespRtl
 
 veloformal lean check rtl/cdcforge_sync_ff.sv rtl/cdcforge_pulse_sync.sv \
     --top cdcforge_pulse_sync --spec lean/specs/cdcforge_pulse_sync.cameo \

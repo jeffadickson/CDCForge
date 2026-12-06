@@ -1,0 +1,19 @@
+// CDCForge Formal Contract: AXI4-Lite Master/Slave CDC Bridge (`cdcforge_axil_cdc`)
+contract CdcForgeAxilCdc for cdcforge_axil_cdc {
+    clock posedge s_axil_aclk;
+
+    require steady_s_rst: s_axil_aresetn == 1;
+    require steady_m_rst: m_axil_aresetn == 1;
+
+    // Strict AXI4-Lite protocol stability on B and R response channels
+    invariant s_bvalid_stable_under_backpressure:
+        prev(s_axil_aresetn && s_axil_bvalid && !s_axil_bready) => (s_axil_bvalid && stable(s_axil_bresp));
+    invariant s_rvalid_stable_under_backpressure:
+        prev(s_axil_aresetn && s_axil_rvalid && !s_axil_rready) => (s_axil_rvalid && stable(s_axil_rdata) && stable(s_axil_rresp));
+
+    // At most one outstanding response presented on slave side
+    invariant single_outstanding_resp: !(s_axil_bvalid && s_axil_rvalid);
+
+    cover write_resp_delivered: s_axil_bvalid && s_axil_bready;
+    cover read_resp_delivered:  s_axil_rvalid && s_axil_rready;
+}

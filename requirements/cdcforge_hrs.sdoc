@@ -269,6 +269,134 @@ RELATIONS:
 - TYPE: File
   VALUE: contracts/cdcforge_skid_buffer.vfc
 
+[REQUIREMENT]
+UID: CDC-PRIM-007
+STATUS: Approved
+VERIFICATION: Formal (PDR &amp; Lean 4 Pure-Kernel)
+TITLE: Multi-Bit Rising / Falling / Any Edge Detector (`cdcforge_edge_sync`)
+STATEMENT: >>>
+`cdcforge_edge_sync` SHALL synchronize `d_async` via `cdcforge_sync_ff` (`STAGES >= 2`), register a 1-cycle delayed `q_prev` word, emit bitwise mutually-exclusive `rise_pulse` and `fall_pulse` strobes (`(rise_pulse & fall_pulse) == 0`), satisfy `any_edge == (rise_pulse | fall_pulse)`, and suppress all edge strobes whenever `!dst_rst_n`.
+<<<
+RELATIONS:
+- TYPE: File
+  VALUE: rtl/cdcforge_edge_sync.sv
+- TYPE: File
+  VALUE: contracts/cdcforge_edge_sync.vfc
+- TYPE: File
+  VALUE: lean/CDCForge/EdgeSync.lean
+
+[REQUIREMENT]
+UID: CDC-PRIM-008
+STATUS: Approved
+VERIFICATION: Formal (Bounded Model Checking, Lean 4 Pure-Kernel &amp; Generated SV Bridge)
+TITLE: Glitch-Free Dual-Clock Multiplexer (`cdcforge_clk_mux`)
+STATEMENT: >>>
+`cdcforge_clk_mux` SHALL provide break-before-make dual-clock selection between `clk_a` and `clk_b` via negative-edge-registered enable stages (`en_a_neg`, `en_b_neg`), expose `switch_busy` requiring `sel` stability across transitions, and guarantee strict mutual exclusion `!(en_a_neg && en_b_neg)` across all reachable states and reset assertions.
+<<<
+RELATIONS:
+- TYPE: File
+  VALUE: rtl/cdcforge_clk_mux.sv
+- TYPE: File
+  VALUE: contracts/cdcforge_clk_mux.vfc
+- TYPE: File
+  VALUE: lean/CDCForge/ClkMux.lean
+
+[REQUIREMENT]
+UID: CDC-PRIM-009
+STATUS: Approved
+VERIFICATION: Formal (BMC &amp; Lean 4 Pure-Kernel)
+TITLE: Zero-Backpressure Back-to-Back Pulse / Credit Accumulator (`cdcforge_pulse_accum`)
+STATEMENT: >>>
+`cdcforge_pulse_accum` SHALL accept every-cycle `src_pulse` increments into a registered `COUNT_W`-bit Gray counter (`cdcforge_gray_sync`), expose destination backlog `dst_pending = dst_src_bin - dst_drained`, drain strictly 1 event per `dst_clk` cycle (`dst_pulse`), guarantee zero spurious drains when backlog is zero, and preserve exact pulse/credit conservation while total backlog `< 2^COUNT_W`.
+<<<
+RELATIONS:
+- TYPE: File
+  VALUE: rtl/cdcforge_pulse_accum.sv
+- TYPE: File
+  VALUE: contracts/cdcforge_pulse_accum.vfc
+- TYPE: File
+  VALUE: lean/CDCForge/PulseAccum.lean
+
+[REQUIREMENT]
+UID: CDC-PRIM-010
+STATUS: Approved
+VERIFICATION: Formal (VeloFormal k-Induction k=1 &amp; Lean 4 Pure-Kernel)
+TITLE: Autonomous Telemetry Snapshot Synchronizer (`cdcforge_snapshot_sync`)
+STATEMENT: >>>
+`cdcforge_snapshot_sync` SHALL continuously capture atomic single-cycle `src_data` vectors across clock domains via `cdcforge_mcp_reg` with closed-loop acknowledgment, assert monotonic `dst_valid` after the first completed capture (cleared under `!dst_rst_n` or `COORD_RST && !src_rst_n`), pulse `dst_updated`, and guarantee zero bitwise tearing on `dst_data`.
+<<<
+RELATIONS:
+- TYPE: File
+  VALUE: rtl/cdcforge_snapshot_sync.sv
+- TYPE: File
+  VALUE: contracts/cdcforge_snapshot_sync.vfc
+- TYPE: File
+  VALUE: lean/CDCForge/SnapshotSync.lean
+
+[REQUIREMENT]
+UID: CDC-PRIM-011
+STATUS: Approved
+VERIFICATION: Formal (BMC, Lean 4 Pure-Kernel &amp; Generated SV Bridge)
+TITLE: Bidirectional Request/Response CSR CDC Bridge (`cdcforge_req_resp`)
+STATEMENT: >>>
+`cdcforge_req_resp` SHALL execute atomic closed-loop 4-phase request/response transactions (`src_req_*` -> `dst_req_*` -> `dst_resp_*` -> `src_resp_*`) with holding-register quiescence on both `req_hold` and `resp_hold`, enforce at most one in-flight transaction across both clock domains, and preserve safety when optional watchdog timeout `TIMEOUT_W > 0` asserts `src_timeout`.
+<<<
+RELATIONS:
+- TYPE: File
+  VALUE: rtl/cdcforge_req_resp.sv
+- TYPE: File
+  VALUE: contracts/cdcforge_req_resp.vfc
+- TYPE: File
+  VALUE: lean/CDCForge/ReqResp.lean
+
+[REQUIREMENT]
+UID: CDC-PRIM-012
+STATUS: Approved
+VERIFICATION: Formal (BMC &amp; Lean 4 Pure-Kernel)
+TITLE: BRAM-Inferable Sync-Read Dual-Clock Async FIFO with Levels (`cdcforge_bram_fifo`)
+STATEMENT: >>>
+`cdcforge_bram_fifo` SHALL infer synchronous-read true dual-port block RAM (`bram_q <= mem[raddr]`) paired with a 1-entry FWFT output prefetch stage (`rempty = !out_valid`), provide lossless FIFO queue refinement, and expose conservative occupancy telemetry (`fifoContents.length <= wlevel` and `rlevel <= inFlight.length`) driving `walmost_full` and `ralmost_empty`.
+<<<
+RELATIONS:
+- TYPE: File
+  VALUE: rtl/cdcforge_bram_fifo.sv
+- TYPE: File
+  VALUE: contracts/cdcforge_bram_fifo.vfc
+- TYPE: File
+  VALUE: lean/CDCForge/BramFifo.lean
+
+[REQUIREMENT]
+UID: CDC-PRIM-013
+STATUS: Approved
+VERIFICATION: Formal (VeloFormal k-Induction k=1 &amp; Lean 4 Pure-Kernel)
+TITLE: AXI4-Stream Dual-Clock Bridge (`cdcforge_axis_cdc`)
+STATEMENT: >>>
+`cdcforge_axis_cdc` SHALL bridge AXI4-Stream `{TDATA, TKEEP, TLAST, TUSER}` transfers in either zero-BRAM ping-pong mode (`USE_SKID = 1`) or deep BRAM FIFO mode (`USE_SKID = 0`), preserve exact lossless beat ordering across clock domains, and hold `m_axis_tvalid` and all payload/sideband signals strictly stable while `m_axis_tvalid && !m_axis_tready`.
+<<<
+RELATIONS:
+- TYPE: File
+  VALUE: rtl/cdcforge_axis_cdc.sv
+- TYPE: File
+  VALUE: contracts/cdcforge_axis_cdc.vfc
+- TYPE: File
+  VALUE: lean/CDCForge/ProtocolBridges.lean
+
+[REQUIREMENT]
+UID: CDC-PRIM-014
+STATUS: Approved
+VERIFICATION: Formal (VeloFormal k-Induction k=1 &amp; Lean 4 Pure-Kernel)
+TITLE: AXI4-Lite Master/Slave Clock Domain Crossing Bridge (`cdcforge_axil_cdc`)
+STATEMENT: >>>
+`cdcforge_axil_cdc` SHALL serialize AXI4-Lite write (`AW+W` -> `B`) and read (`AR` -> `R`) transactions cleanly across asynchronous clock domains via `cdcforge_req_resp`, preserve `BRESP`, `RDATA`, and `RRESP` integrity, hold AXI4-Lite valid/response signals stable under downstream backpressure, and support optional timeout alarm (`s_axil_timeout`) and `COORD_RST`.
+<<<
+RELATIONS:
+- TYPE: File
+  VALUE: rtl/cdcforge_axil_cdc.sv
+- TYPE: File
+  VALUE: contracts/cdcforge_axil_cdc.vfc
+- TYPE: File
+  VALUE: lean/CDCForge/ProtocolBridges.lean
+
 [/SECTION]
 
 [SECTION]
@@ -337,6 +465,10 @@ RELATIONS:
 - TYPE: File
   VALUE: rtl/cdcforge_sync_ff.sv
 - TYPE: File
+  VALUE: rtl/cdcforge_reset_sync.sv
+- TYPE: File
+  VALUE: rtl/cdcforge_dual_reset_sync.sv
+- TYPE: File
   VALUE: rtl/cdcforge_pulse_sync.sv
 - TYPE: File
   VALUE: rtl/cdcforge_gray_sync.sv
@@ -348,14 +480,30 @@ RELATIONS:
   VALUE: rtl/cdcforge_bus_mailbox.sv
 - TYPE: File
   VALUE: rtl/cdcforge_skid_buffer.sv
+- TYPE: File
+  VALUE: rtl/cdcforge_edge_sync.sv
+- TYPE: File
+  VALUE: rtl/cdcforge_clk_mux.sv
+- TYPE: File
+  VALUE: rtl/cdcforge_pulse_accum.sv
+- TYPE: File
+  VALUE: rtl/cdcforge_snapshot_sync.sv
+- TYPE: File
+  VALUE: rtl/cdcforge_req_resp.sv
+- TYPE: File
+  VALUE: rtl/cdcforge_bram_fifo.sv
+- TYPE: File
+  VALUE: rtl/cdcforge_axis_cdc.sv
+- TYPE: File
+  VALUE: rtl/cdcforge_axil_cdc.sv
 
 [REQUIREMENT]
 UID: CDC-VER-003
 STATUS: Approved
-VERIFICATION: Pure-Kernel Lean 4 Proofs (`lake build` & `Audit.lean`)
+VERIFICATION: Pure-Kernel Lean 4 Proofs (`lake build` &amp; `Audit.lean`)
 TITLE: Universal Parameterized Lean 4 Formal Proof Suite (Zero Mathlib, Zero `sorry`)
 STATEMENT: >>>
-All 8 CDCForge hardware primitives SHALL be backed by machine-checked pure-kernel Lean 4 proofs (`lean/CDCForge/*.lean`) parameterized over data widths `dw`, address widths `aw >= 1`, and synchronizer stages `stages >= 2`, verified via `Audit.lean` to depend solely on standard kernel axioms (`propext`, `Classical.choice`, `Quot.sound`) with zero `sorryAx`, custom axioms, or `Lean.ofReduceBool`/`Lean.trustCompiler`.
+All 16 CDCForge hardware primitives SHALL be backed by machine-checked pure-kernel Lean 4 proofs (`lean/CDCForge/*.lean`) parameterized over data widths `dw`, address/counter widths `aw >= 1` (`cw >= 1`), and synchronizer stages `stages >= 2`, verified via `Audit.lean` and `RtlBridge.lean` to depend solely on standard kernel axioms (`propext`, `Classical.choice`, `Quot.sound`) with zero `sorryAx`, custom axioms, or `Lean.ofReduceBool`/`Lean.trustCompiler`.
 <<<
 RELATIONS:
 - TYPE: File
@@ -367,6 +515,8 @@ RELATIONS:
 - TYPE: File
   VALUE: lean/CDCForge/ResetSync.lean
 - TYPE: File
+  VALUE: lean/CDCForge/DualResetSync.lean
+- TYPE: File
   VALUE: lean/CDCForge/PulseSync.lean
 - TYPE: File
   VALUE: lean/CDCForge/McpReg.lean
@@ -376,6 +526,22 @@ RELATIONS:
   VALUE: lean/CDCForge/AsyncFifo.lean
 - TYPE: File
   VALUE: lean/CDCForge/SkidBuffer.lean
+- TYPE: File
+  VALUE: lean/CDCForge/EdgeSync.lean
+- TYPE: File
+  VALUE: lean/CDCForge/ClkMux.lean
+- TYPE: File
+  VALUE: lean/CDCForge/PulseAccum.lean
+- TYPE: File
+  VALUE: lean/CDCForge/SnapshotSync.lean
+- TYPE: File
+  VALUE: lean/CDCForge/ReqResp.lean
+- TYPE: File
+  VALUE: lean/CDCForge/BramFifo.lean
+- TYPE: File
+  VALUE: lean/CDCForge/ProtocolBridges.lean
+- TYPE: File
+  VALUE: lean/CDCForge/RtlBridge.lean
 - TYPE: File
   VALUE: lean/CDCForge/Audit.lean
 

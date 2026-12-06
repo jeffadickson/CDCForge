@@ -1,0 +1,18 @@
+// CDCForge Formal Contract: Glitch-Free Dual-Clock Multiplexer (`cdcforge_clk_mux`)
+// Proves mutual exclusion of clock enables across arbitrary async clk_a / clk_b edges.
+contract CdcForgeClkMux for cdcforge_clk_mux {
+    clock posedge clk_a;
+
+    // Protocol contract: keep `sel` stable while a clock switch is in flight (`switch_busy == 1`)
+    require sel_stable_while_switching: prev(switch_busy) => stable(sel);
+
+    // Fundamental safety invariant: clk_a and clk_b enables are NEVER simultaneously high
+    invariant mutual_exclusion: !(en_a_out && en_b_out);
+
+    // Individual async reset safety
+    invariant rst_a_disables_a: !rst_a_n => !en_a_out;
+    invariant rst_b_disables_b: !rst_b_n => !en_b_out;
+
+    cover clk_a_active: en_a_out && !en_b_out;
+    cover clk_b_active: !en_a_out && en_b_out;
+}

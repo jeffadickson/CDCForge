@@ -1,0 +1,25 @@
+// CDCForge Formal Contract: Bidirectional Request/Response CSR CDC Bridge
+contract CdcForgeReqResp for cdcforge_req_resp {
+    clock posedge src_clk;
+
+    require steady_src_rst: src_rst_n == 1;
+    require steady_dst_rst: dst_rst_n == 1;
+
+    // Request holding register stays strictly quiescent while remote side owns request
+    invariant req_hold_stable_while_busy:
+        prev(src_rst_n && !src_req_ready) => stable(req_hold);
+
+    // Destination AXI-Stream request stability under downstream backpressure
+    invariant dst_req_axi_stable:
+        prev(dst_rst_n && dst_req_valid && !dst_req_ready) => (dst_req_valid && stable(dst_req_data));
+
+    // Source response AXI-Stream stability under upstream backpressure
+    invariant src_resp_axi_stable:
+        prev(src_rst_n && src_resp_valid && !src_resp_ready) => (src_resp_valid && stable(src_resp_data));
+
+    // Mutual exclusion: never simultaneously ready for a new request and holding an active response
+    invariant ready_excludes_pending_resp:
+        src_req_ready => (!src_resp_valid && !src_wait_ack);
+
+    cover roundtrip_complete: src_resp_valid && src_resp_ready;
+}

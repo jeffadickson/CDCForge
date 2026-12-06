@@ -1,0 +1,15 @@
+// CDCForge Formal Contract: AXI4-Stream CDC Bridge (`cdcforge_axis_cdc`)
+contract CdcForgeAxisCdc for cdcforge_axis_cdc {
+    clock posedge s_axis_aclk;
+
+    require steady_s_rst: s_axis_aresetn == 1;
+    require steady_m_rst: m_axis_aresetn == 1;
+
+    // Strict AXI4-Stream Rule: TVALID & TDATA/TKEEP/TLAST/TUSER stay constant while !TREADY
+    invariant axi_stream_m_valid_stable:
+        prev(m_axis_aresetn && m_axis_tvalid && !m_axis_tready) =>
+            (m_axis_tvalid && stable(m_axis_tdata) && stable(m_axis_tkeep) && stable(m_axis_tlast) && stable(m_axis_tuser));
+
+    cover m_beat: m_axis_tvalid && m_axis_tready;
+    cover m_last: m_axis_tvalid && m_axis_tlast;
+}
