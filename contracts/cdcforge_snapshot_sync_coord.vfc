@@ -1,0 +1,13 @@
+// CDCForge Formal Contract: Coordinated Telemetry Snapshot (`cdcforge_snapshot_sync`, -G COORD_RST=1)
+contract CdcForgeSnapshotSyncCoord for cdcforge_snapshot_sync {
+    clock posedge src_clk;
+
+    // Unilateral or coordinated reset cleanly clears dst_valid through synchronized int_dst_rst_n / dst_rst_busy_i
+    invariant busy_or_reset_clears_valid: (!int_dst_rst_n || dst_rst_busy_i) => !dst_valid;
+    invariant valid_remains_consistent_after_coord_reset:
+        (prev(int_src_rst_n && !src_rst_busy_i && !u_mcp.src_ready) && int_src_rst_n && !src_rst_busy_i) =>
+            stable(u_mcp.hold_reg);
+
+    cover first_snapshot: dst_valid == 1;
+    cover coord_reset_cleared: !src_rst_n && dst_rst_n && !dst_valid;
+}

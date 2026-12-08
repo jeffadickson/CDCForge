@@ -4,9 +4,12 @@ contract CdcForgePulseAccum for cdcforge_pulse_accum {
 
     require steady_src_rst: src_rst_n == 1;
     require steady_dst_rst: dst_rst_n == 1;
+    // RTL precondition (`cdcforge_pulse_accum.sv`): keep un-drained backlog strictly < 2^(COUNT_W - 1) = 128
+    require backlog_bounded: (src_count - dst_drained) < 128;
 
     invariant gray_counter_encoded: u_cnt_sync.src_gray == ((src_count >> 1) ^ src_count);
-    invariant drain_never_exceeds_seen: dst_drained <= u_cnt_sync.dst_bin || dst_drained > 128;
+    // Modular 8-bit half-range invariant: catches any over-drain anywhere in [0..255] while handling 255->0 wrap
+    invariant drain_never_exceeds_seen: (u_cnt_sync.dst_bin - dst_drained) < 128;
     invariant count_increments_by_one:
         prev(src_rst_n) => (src_count == prev(src_count) || src_count == prev(src_count) + 1);
     invariant no_spurious_drain:

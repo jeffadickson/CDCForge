@@ -5,11 +5,11 @@ contract CdcForgeEdgeSync for cdcforge_edge_sync {
     invariant reset_outputs_quiet:
         !dst_rst_n => (rise_pulse == 0 && fall_pulse == 0 && any_edge == 0);
     invariant rise_fall_disjoint:
-        !(rise_pulse && fall_pulse);
+        (rise_pulse & fall_pulse) == 0;
     invariant any_edge_is_or:
-        any_edge == (rise_pulse || fall_pulse);
+        any_edge == (rise_pulse | fall_pulse);
     invariant rise_only_on_rising_sync:
-        (dst_rst_n && rise_pulse) => (q_sync && !q_prev);
+        (dst_rst_n && (rise_pulse != 0)) => ((q_sync & ~q_prev) != 0);
 
     cover rise_detected: rise_pulse == 1;
     cover fall_detected: fall_pulse == 1;

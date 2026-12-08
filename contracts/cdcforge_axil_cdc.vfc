@@ -11,9 +11,19 @@ contract CdcForgeAxilCdc for cdcforge_axil_cdc {
     invariant s_rvalid_stable_under_backpressure:
         prev(s_axil_aresetn && s_axil_rvalid && !s_axil_rready) => (s_axil_rvalid && stable(s_axil_rdata) && stable(s_axil_rresp));
 
+    // Master-side AXI4-Lite protocol stability on AW, W, and AR channels under !READY
+    invariant m_awvalid_stable_under_backpressure:
+        prev(m_axil_aresetn && m_axil_awvalid && !m_axil_awready) => (m_axil_awvalid && stable(m_axil_awaddr));
+    invariant m_wvalid_stable_under_backpressure:
+        prev(m_axil_aresetn && m_axil_wvalid && !m_axil_wready) => (m_axil_wvalid && stable(m_axil_wdata) && stable(m_axil_wstrb));
+    invariant m_arvalid_stable_under_backpressure:
+        prev(m_axil_aresetn && m_axil_arvalid && !m_axil_arready) => (m_axil_arvalid && stable(m_axil_araddr));
+
     // At most one outstanding response presented on slave side
     invariant single_outstanding_resp: !(s_axil_bvalid && s_axil_rvalid);
 
     cover write_resp_delivered: s_axil_bvalid && s_axil_bready;
     cover read_resp_delivered:  s_axil_rvalid && s_axil_rready;
+    cover aw_before_w_accepted: aw_held && !w_held;
+    cover w_before_aw_accepted: w_held && !aw_held;
 }

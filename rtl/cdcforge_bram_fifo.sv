@@ -9,13 +9,15 @@
 //   - Exposes synchronized occupancy levels (`wlevel`, `rlevel`) and
 //     programmable `walmost_full` / `ralmost_empty` flags.
 //   - Supports `COORD_RST = 0` (shared root reset) or `COORD_RST = 1`.
+//   - Note for VENDOR = "RTG4": Block-RAM contents do not have silicon TMR;
+//     enable CoreECC / SECDED wrappers at system level for spaceflight SEU.
 // =============================================================================
 module cdcforge_bram_fifo #(
     parameter int    DATA_W              = 16,
     parameter int    ADDR_W              = 4,   // Depth = 2^ADDR_W
     parameter int    STAGES              = 2,
-    parameter int    ALMOST_FULL_THRESH  = 12,
-    parameter int    ALMOST_EMPTY_THRESH = 4,
+    parameter int    ALMOST_FULL_THRESH  = (1 << ADDR_W) - ((ADDR_W >= 2) ? (1 << (ADDR_W - 2)) : 1),
+    parameter int    ALMOST_EMPTY_THRESH = (ADDR_W >= 2) ? (1 << (ADDR_W - 2)) : 1,
     parameter string VENDOR              = "GENERIC",
     parameter bit    COORD_RST           = 1'b0
 ) (

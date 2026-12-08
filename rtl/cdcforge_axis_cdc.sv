@@ -14,14 +14,15 @@ module cdcforge_axis_cdc #(
     parameter int    STAGES    = 2,
     parameter bit    USE_SKID  = 1'b1,
     parameter string VENDOR    = "GENERIC",
-    parameter bit    COORD_RST = 1'b0
+    parameter bit    COORD_RST = 1'b0,
+    parameter int    KEEP_W    = (DATA_W / 8 > 0) ? (DATA_W / 8) : 1
 ) (
     input  logic                  s_axis_aclk,
     input  logic                  s_axis_aresetn,
     input  logic                  s_axis_tvalid,
     output logic                  s_axis_tready,
     input  logic [DATA_W-1:0]     s_axis_tdata,
-    input  logic [(DATA_W/8)-1:0] s_axis_tkeep,
+    input  logic [KEEP_W-1:0]     s_axis_tkeep,
     input  logic                  s_axis_tlast,
     input  logic [USER_W-1:0]     s_axis_tuser,
 
@@ -30,11 +31,10 @@ module cdcforge_axis_cdc #(
     output logic                  m_axis_tvalid,
     input  logic                  m_axis_tready,
     output logic [DATA_W-1:0]     m_axis_tdata,
-    output logic [(DATA_W/8)-1:0] m_axis_tkeep,
+    output logic [KEEP_W-1:0]     m_axis_tkeep,
     output logic                  m_axis_tlast,
     output logic [USER_W-1:0]     m_axis_tuser
 );
-    localparam int KEEP_W = (DATA_W / 8 > 0) ? (DATA_W / 8) : 1;
     localparam int PACK_W = DATA_W + KEEP_W + 1 + USER_W;
 
     logic [PACK_W-1:0] s_pack;

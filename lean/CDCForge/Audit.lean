@@ -1,7 +1,7 @@
 /-
   CDCForge.Audit — Pure-Kernel Axiom Verification Script.
 
-  Checks `#print axioms` on every flagship theorem across all 9 CDCForge Lean modules.
+  Checks `#print axioms` on every flagship theorem across all 17 proof modules (19 core/audit/bridge files).
   Allowed axioms: `propext`, `Classical.choice`, `Quot.sound` ONLY.
   Forbidden: `sorryAx`, `Lean.ofReduceBool`, `Lean.trustCompiler`, or custom axioms.
 -/
@@ -97,22 +97,32 @@ import CDCForge
 #print axioms CDCForge.edge_sync_rise_fall_disjoint
 #print axioms CDCForge.edge_sync_any_iff_or
 #print axioms CDCForge.edge_sync_rise_implies_transition
+#print axioms CDCForge.edge_sync_step_reset_quiet
+#print axioms CDCForge.edge_sync_single_cycle_rise
 
 #print axioms CDCForge.clk_mux_inv_init
 #print axioms CDCForge.clk_mux_inv_preserved
 #print axioms CDCForge.clk_mux_mutual_exclusion
 #print axioms CDCForge.clk_mux_reset_safe
+#print axioms CDCForge.clk_mux_glitch_free_clk_out
+#print axioms CDCForge.clk_mux_unilateral_reset_safe
 #print axioms CDCForge.clk_mux_safe_switch_from_a_to_b
+#print axioms CDCForge.clk_mux_safe_switch_from_b_to_a
 
 #print axioms CDCForge.pulse_accum_inv_init
 #print axioms CDCForge.pulse_accum_inv_preserved
 #print axioms CDCForge.pulse_accum_conservation
 #print axioms CDCForge.pulse_accum_no_spurious_drain
+#print axioms CDCForge.pulse_accum_no_spurious_drain_both
+#print axioms CDCForge.pulse_accum_consecutive_fast_burst
 #print axioms CDCForge.pulse_accum_drain_liveness
+#print axioms CDCForge.pulse_accum_coord_reset_safe
 
 #print axioms CDCForge.snapshot_inv_init
 #print axioms CDCForge.snapshot_inv_preserved
 #print axioms CDCForge.snapshot_valid_monotonic
+#print axioms CDCForge.snapshot_coord_reset_clears_both
+#print axioms CDCForge.snapshot_busy_gates_outputs
 #print axioms CDCForge.snapshot_no_bit_tearing
 
 #print axioms CDCForge.req_resp_inv_init
@@ -122,18 +132,39 @@ import CDCForge
 #print axioms CDCForge.req_resp_transaction_conservation
 #print axioms CDCForge.req_resp_roundtrip_refinement
 #print axioms CDCForge.req_resp_timeout_preserves_inv
+#print axioms CDCForge.req_resp_zero_timeout_always_false
+#print axioms CDCForge.req_resp_dst_req_integrity
+#print axioms CDCForge.req_resp_dst_capture_progress
+#print axioms CDCForge.req_resp_coord_inv_init
+#print axioms CDCForge.req_resp_coord_inv_preserved
+#print axioms CDCForge.req_resp_coord_reset_safe
 
 #print axioms CDCForge.bram_fifo_inv_init
 #print axioms CDCForge.bram_fifo_inv_preserved
 #print axioms CDCForge.bram_fifo_wlevel_conservative_upper_bound
 #print axioms CDCForge.bram_fifo_rlevel_conservative_lower_bound
 #print axioms CDCForge.bram_fifo_queue_refinement
+#print axioms CDCForge.bram_fifo_no_overflow
+#print axioms CDCForge.bram_fifo_no_underflow
+#print axioms CDCForge.bram_fifo_walmost_full_sound
+#print axioms CDCForge.bram_fifo_ralmost_empty_sound
+#print axioms CDCForge.bram_fifo_asymmetric_reset_release_safe
 
 #print axioms CDCForge.axisBeat_unpack_pack
 #print axioms CDCForge.axisBeat_pack_unpack
 #print axioms CDCForge.axis_cdc_axi_stream_stability
 #print axioms CDCForge.axis_cdc_metadata_refinement
+#print axioms CDCForge.axilReq_unpack_pack
+#print axioms CDCForge.axilReq_pack_unpack
 #print axioms CDCForge.axilResp_unpack_pack
 #print axioms CDCForge.axilResp_pack_unpack
 #print axioms CDCForge.axil_cdc_resp_integrity
 #print axioms CDCForge.axil_cdc_read_write_refinement
+#print axioms CDCForge.axil_decoupled_aw_w_no_deadlock
+#print axioms CDCForge.axil_single_outstanding_resp
+#print axioms CDCForge.axil_bvalid_rvalid_stable
+#print axioms CDCForge.axil_timeout_emits_slverr_no_double_resp
+#print axioms CDCForge.axil_rd_timeout_emits_slverr_no_double_resp
+#print axioms CDCForge.axil_round_robin_no_starvation
+#print axioms CDCForge.axil_master_no_rw_collision
+#print axioms CDCForge.axil_closed_loop_capture_and_roundtrip_integrity

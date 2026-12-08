@@ -13,7 +13,7 @@ contract CdcForgeBramFifo for cdcforge_bram_fifo {
 
     // Overflow & underflow protection
     invariant no_overflow:  prev(wrst_n && wfull) => (stable(wbin) && stable(wptr));
-    invariant no_underflow: (rempty && !out_valid) => (rlevel == 0 || rq2_wbin != rbin);
+    invariant no_underflow: prev(wrst_n && rrst_n && rempty && bram_empty) => (stable(rbin) && stable(rptr) && !out_valid);
 
     // Threshold flags match synchronized levels
     invariant almost_full_consistent:  walmost_full == (wfull || (wlevel >= 12));

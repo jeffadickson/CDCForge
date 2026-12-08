@@ -20,6 +20,7 @@ module cdcforge_pulse_accum #(
     input  logic               src_rst_n,
     input  logic               src_pulse,
     output logic [COUNT_W-1:0] src_count,
+    output logic               src_rst_busy,
 
     input  logic               dst_clk,
     input  logic               dst_rst_n,
@@ -76,8 +77,9 @@ module cdcforge_pulse_accum #(
         .dst_bin   (dst_src_bin)
     );
 
-    assign dst_pending = dst_src_bin - dst_drained;
-    assign has_pending = (dst_src_bin != dst_drained) && !(COORD_RST && dst_rst_busy_i);
+    assign dst_pending  = dst_src_bin - dst_drained;
+    assign has_pending  = (dst_src_bin != dst_drained) && !(COORD_RST && dst_rst_busy_i);
+    assign src_rst_busy = COORD_RST ? src_rst_busy_i : 1'b0;
 
 `ifdef FORMAL
     initial begin

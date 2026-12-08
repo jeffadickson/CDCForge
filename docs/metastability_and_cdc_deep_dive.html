@@ -75,7 +75,7 @@
     <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
       <div class="space-y-1">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">CDCForge v1.0</span>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">CDCForge MTBF &amp; Core Ring Guide</span>
           <span class="px-2.5 py-0.5 rounded-full text-xs font-medium border border-[var(--border)] text-[var(--muted-foreground)]">VeloFormal Proved</span>
           <span class="px-2.5 py-0.5 rounded-full text-xs font-medium border border-[var(--border)] text-[var(--muted-foreground)]">Xilinx · Gowin · Lattice · Actel · RTG4 · RTAX</span>
         </div>
@@ -87,7 +87,7 @@
       <div class="grid grid-cols-3 gap-2 text-center shrink-0">
         <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg px-3 py-2">
           <div class="text-lg font-bold font-mono text-[var(--primary)]">8</div>
-          <div class="text-xs text-[var(--muted-foreground)]">Primitives</div>
+          <div class="text-xs text-[var(--muted-foreground)]">Core Ring Primitives</div>
         </div>
         <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg px-3 py-2">
           <div class="text-lg font-bold font-mono text-[var(--success)]">6</div>
@@ -109,7 +109,7 @@
         2. MTBF vs. Stage Delay (RTG4 Spotlight)
       </button>
       <button role="tab" aria-selected="false" data-tab="solutions" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] transition cursor-pointer">
-        3. Schematics &amp; Solutions (8 Primitives + Tang 20K)
+        3. Schematics &amp; Solutions (8 Core Ring Primitives + Tang 20K)
       </button>
       <button role="tab" aria-selected="false" data-tab="catalog" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] transition cursor-pointer">
         4. Source File Catalog &amp; Usage
@@ -246,9 +246,9 @@
           </div>
           <div class="bg-[var(--content)] border border-[var(--border)] rounded-lg p-3.5 space-y-1.5">
             <div class="font-bold text-[var(--foreground)]">3. How Each FPGA Enforces It</div>
-            <div class="font-mono text-xs text-[var(--success)]">ASYNC_REG vs. set_max_delay 1.5ns</div>
+            <div class="font-mono text-xs text-[var(--success)]">ASYNC_REG vs. set_max_delay 1.5–3.0 ns</div>
             <p class="text-xs text-[var(--muted-foreground)]">
-              <strong>Xilinx</strong> auto-packs <span class="font-mono">ASYNC_REG</span> FFs into one SLICE. <strong>Gowin, Lattice, Actel, RTG4 &amp; RTAX</strong> lack <span class="font-mono">ASYNC_REG</span> — so CDCForge applies a tight <span class="font-mono">set_max_delay 1.5 ns</span> on <span class="font-mono">sync_pipe[0]→[1]</span> to force adjacent placement!
+              <strong>Xilinx</strong> auto-packs <span class="font-mono">ASYNC_REG</span> FFs into one SLICE. <strong>Gowin, Lattice, Actel, RTG4 &amp; RTAX</strong> lack <span class="font-mono">ASYNC_REG</span> — so CDCForge applies tight inter-stage <span class="font-mono">set_max_delay</span> (<span class="font-mono">1.5 ns</span> commercial, <span class="font-mono">2.5 ns</span> RTG4, <span class="font-mono">3.0 ns</span> RTAX) on <span class="font-mono">sync_s0→sync_s1</span> (and <span class="font-mono">sync_s1→sync_s2</span>) to force adjacent placement!
             </p>
           </div>
         </div>
@@ -916,7 +916,7 @@
         badge: 'Single-Bit / Gray-Coded',
         when: 'Level signals, reset release, toggle flags, or Gray-coded pointers. NEVER use on raw multi-bit binary buses.',
         proof: '2-stage pipeline proof, non-vacuity, 4-gate Trust Audit, 6-way vendor SLEC.',
-        snippet: `cdcforge_sync_ff #(.WIDTH(1), .STAGES(3), .VENDOR("RTG4")) u_sync (\n  .dst_clk(dst_clk), .dst_rst_n(dst_rst_n), .src_in(flag_a), .dst_out(flag_b)\n);`,
+        snippet: `cdcforge_sync_ff #(.WIDTH(1), .STAGES(3), .VENDOR("RTG4")) u_sync (\n  .dst_clk(dst_clk), .dst_rst_n(dst_rst_n), .d_async(flag_a), .q_sync(flag_b)\n);`,
         svg: `<svg viewBox="0 0 460 110" class="w-full svg-schematic">
           <rect x="6" y="10" width="95" height="90" rx="8" fill="var(--content)" stroke="var(--border)"/>
           <text x="18" y="30" fill="var(--muted-foreground)">SRC DOMAIN</text>
@@ -939,7 +939,7 @@
         badge: 'Reset Domain Crossing (RDC)',
         when: 'Instantiate one per clock domain to convert an asynchronous push-button or PLL lock reset into a glitch-free synchronous release.',
         proof: '2-cycle release latency, RDC-safe deassertion, non-vacuity.',
-        snippet: `cdcforge_reset_sync #(.STAGES(2), .VENDOR("GOWIN")) u_rst_b (\n  .dst_clk(clk_b), .async_rst_n(pll_locked), .sync_rst_n(rst_b_n)\n);`,
+        snippet: `cdcforge_reset_sync #(.STAGES(2), .VENDOR("GOWIN")) u_rst_b (\n  .dst_clk(clk_b), .arst_n(pll_locked), .srst_n(rst_b_n)\n);`,
         svg: `<svg viewBox="0 0 460 110" class="w-full svg-schematic">
           <text x="12" y="32" fill="var(--error)" font-weight="700">async_rst_n</text>
           <path d="M 96 28 L 285 28 L 285 36 M 175 28 L 175 36" fill="none" stroke="var(--error)" stroke-width="2"/>
@@ -1000,7 +1000,7 @@
         badge: 'Multi-Bit Data Word',
         when: 'Passing arbitrary multi-bit words/CSRs/telemetry without a FIFO. Holds source payload rock-steady until destination ack returns.',
         proof: 'Payload stability while in-flight, capture integrity, handshake safety.',
-        snippet: `cdcforge_mcp_reg #(.WIDTH(32), .STAGES(2), .VENDOR("GOWIN")) u_mcp (\n  .src_clk(clk_a), .src_rst_n(rst_a_n), .src_send(go), .src_data(wdata), .src_ready(rdy),\n  .dst_clk(clk_b), .dst_rst_n(rst_b_n), .dst_valid(vld), .dst_data(rdata)\n);`,
+        snippet: `cdcforge_mcp_reg #(.DATA_W(32), .STAGES(2), .VENDOR("GOWIN")) u_mcp (\n  .src_clk(clk_a), .src_rst_n(rst_a_n), .src_valid(go), .src_data(wdata), .src_ready(rdy),\n  .dst_clk(clk_b), .dst_rst_n(rst_b_n), .dst_valid(vld), .dst_data(rdata)\n);`,
         svg: `<svg viewBox="0 0 460 110" class="w-full svg-schematic">
           <rect x="10" y="14" width="110" height="38" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
           <text x="20" y="37" fill="var(--foreground)">Hold Reg [W]</text>
@@ -1019,7 +1019,7 @@
         badge: 'High-Throughput Streaming',
         when: 'Sustained full-rate multi-bit streaming between independent clocks (DMA, Ethernet, ADC/DAC, Tang 20K clk_b→clk_c).',
         proof: 'Gray pointer adjacency, no overflow/underflow, monotonic pointers, CDC clean.',
-        snippet: `cdcforge_async_fifo #(.DW(16), .AW(4), .STAGES(2), .VENDOR("GOWIN")) u_fifo (\n  .wclk(clk_b), .wrst_n(rst_b_n), .winc(push), .wdata(din), .wfull(full),\n  .rclk(clk_c), .rrst_n(rst_c_n), .rinc(pop),  .rdata(dout), .rempty(empty)\n);`,
+        snippet: `cdcforge_async_fifo #(.DATA_W(16), .ADDR_W(4), .STAGES(2), .VENDOR("GOWIN")) u_fifo (\n  .wclk(clk_b), .wrst_n(rst_b_n), .winc(push), .wdata(din), .wfull(full),\n  .rclk(clk_c), .rrst_n(rst_c_n), .rinc(pop),  .rdata(dout), .rempty(empty)\n);`,
         svg: `<svg viewBox="0 0 460 110" class="w-full svg-schematic">
           <rect x="10" y="14" width="115" height="36" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
           <text x="20" y="36" fill="var(--foreground)">wptr Gray+Full</text>
@@ -1037,7 +1037,7 @@
         badge: 'AXI-Stream / Control Bus',
         when: 'Single-beat control/command channels requiring full AXI-Stream ready/valid backpressure without paying for a FIFO RAM.',
         proof: 'AXI-Stream valid/data stability under stall, handshake safety, non-vacuity.',
-        snippet: `cdcforge_bus_mailbox #(.WIDTH(16), .STAGES(2), .VENDOR("GOWIN")) u_mbox (\n  .src_clk(clk_c), .src_rst_n(rst_c_n), .src_valid(sv), .src_ready(sr), .src_data(sd),\n  .dst_clk(clk_b), .dst_rst_n(rst_b_n), .dst_valid(dv), .dst_ready(dr), .dst_data(dd)\n);`,
+        snippet: `cdcforge_bus_mailbox #(.DATA_W(16), .STAGES(2), .VENDOR("GOWIN")) u_mbox (\n  .src_clk(clk_c), .src_rst_n(rst_c_n), .src_valid(sv), .src_ready(sr), .src_data(sd),\n  .dst_clk(clk_b), .dst_rst_n(rst_b_n), .dst_valid(dv), .dst_ready(dr), .dst_data(dd)\n);`,
         svg: `<svg viewBox="0 0 460 110" class="w-full svg-schematic">
           <rect x="10" y="20" width="125" height="68" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
           <text x="20" y="44" fill="var(--foreground)">Src Valid/Ready</text>
@@ -1056,7 +1056,7 @@
         badge: 'Zero-BRAM Pipeline',
         when: 'Timing-closure / high-speed ready-valid crossings where you need 2-deep elastic buffering purely in flip-flops (no BRAM).',
         proof: '2-bit Gray adjacency, zero-BRAM registered outputs, valid/ready stability, CDC clean.',
-        snippet: `cdcforge_skid_buffer #(.WIDTH(16), .STAGES(2), .VENDOR("GOWIN")) u_skid (\n  .src_clk(clk_b), .src_rst_n(rst_b_n), .src_valid(sv), .src_ready(sr), .src_data(sd),\n  .dst_clk(clk_a), .dst_rst_n(rst_a_n), .dst_valid(dv), .dst_ready(dr), .dst_data(dd)\n);`,
+        snippet: `cdcforge_skid_buffer #(.DATA_W(16), .STAGES(2), .VENDOR("GOWIN")) u_skid (\n  .src_clk(clk_b), .src_rst_n(rst_b_n), .src_valid(sv), .src_ready(sr), .src_data(sd),\n  .dst_clk(clk_a), .dst_rst_n(rst_a_n), .dst_valid(dv), .dst_ready(dr), .dst_data(dd)\n);`,
         svg: `<svg viewBox="0 0 460 110" class="w-full svg-schematic">
           <rect x="10" y="18" width="110" height="74" rx="6" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
           <text x="20" y="46" fill="var(--foreground)">2-Bit Gray</text>
@@ -1131,10 +1131,10 @@
       ['rtl/cdcforge_skid_buffer.sv', 'RTL Primitive', 'Zero-BRAM 2-entry ping-pong Gray CDC skid buffer', 'Use for timing-critical ready/valid crossings with zero BRAM usage.'],
       ['rtl/cdcforge_vendor_wrappers.sv', 'Vendor Wrappers', 'Drop-in wrappers for XILINX, ACTEL, RTG4, RTAX, LATTICE, GOWIN', 'Instantiate directly or use for 6-way SLEC equivalence regression.'],
       ['rtl/cdcforge_buggy_cdc.sv', 'Negative Test', 'Deliberately unsynchronized multi-bit CDC anti-pattern', 'Used to verify structural CDC tools catch real bugs (multi_bit_cdc + GRAY FAIL).'],
-      ['contracts/*.vfc', 'Formal Specs', '8 non-invasive VeloFormal .vfc contracts + Cameo.Formal round-trip', 'Run veloformal contract / audit to prove safety, vacuity, and mutation score.'],
+      ['contracts/*.vfc', 'Formal Specs', '24 non-invasive VeloFormal .vfc contracts + Cameo.Formal round-trip', 'Run veloformal contract / audit to prove safety, vacuity, and mutation score.'],
       ['constraints/xilinx_vivado.xdc', 'Constraints', 'Xilinx Vivado XDC (ASYNC_REG + datapath_only max_delay)', 'Add to Vivado project for 7-Series, UltraScale(+), and Versal.'],
-      ['constraints/microsemi_rtg4_libero.sdc', 'Constraints', 'Microsemi RTG4 Libero SDC (1.5ns inter-stage max_delay for 3-FF)', 'Add to Libero SoC for RTG4 space-flight builds.'],
-      ['constraints/microsemi_rtax_designer.sdc', 'Constraints', 'Microsemi RTAX-S/SL Designer SDC (2.0ns inter-stage max_delay)', 'Add to Designer for RTAX-S/SL antifuse space-flight builds.'],
+      ['constraints/microsemi_rtg4_libero.sdc', 'Constraints', 'Microsemi RTG4 Libero SDC (2.5ns inter-stage max_delay for 3-FF)', 'Add to Libero SoC for RTG4 space-flight builds.'],
+      ['constraints/microsemi_rtax_designer.sdc', 'Constraints', 'Microsemi RTAX-S/SL Designer SDC (3.0ns inter-stage max_delay)', 'Add to Designer for RTAX-S/SL antifuse space-flight builds.'],
       ['constraints/actel_microchip_libero.sdc', 'Constraints', 'Microchip PolarFire / SmartFusion2 / IGLOO2 SDC', 'Add to Libero SoC for commercial/industrial Microchip FPGAs.'],
       ['constraints/lattice_radiant.ldc', 'Constraints', 'Lattice Radiant / Diamond LDC constraints', 'Add to Radiant/Diamond for CrossLink-NX, ECP5, MachXO3, iCE40.'],
       ['constraints/gowin_eda.sdc', 'Constraints', 'Gowin EDA SDC constraints (1.5ns inter-stage max_delay)', 'Add to Gowin EDA for GW1N, GW2A, GW5A.'],

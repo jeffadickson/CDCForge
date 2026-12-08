@@ -57,7 +57,7 @@ inductive DualResetEvent where
   | bothTick
   deriving DecidableEq, Repr
 
-private def forceAsyncReset {stages : Nat} (srcA dstA : Bool) : DualResetState stages :=
+def forceAsyncReset {stages : Nat} (srcA dstA : Bool) : DualResetState stages :=
   { srcArstN    := srcA
   , dstArstN    := dstA
   , srcRst      := ResetSyncState.initAsserted stages
@@ -67,7 +67,7 @@ private def forceAsyncReset {stages : Nat} (srcA dstA : Bool) : DualResetState s
   , dst2srcWire := BoolWire.init false
   , src2dstWire := BoolWire.init false }
 
-private def deassertResetOnly {stages : Nat} (_hst : stages ≥ 2)
+def deassertResetOnly {stages : Nat} (_hst : stages ≥ 2)
     (srcA dstA : Bool) (s : DualResetState stages) : DualResetState stages :=
   if srcA && dstA then
     { s with

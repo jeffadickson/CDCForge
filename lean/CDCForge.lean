@@ -1,7 +1,8 @@
 /-
   CDCForge — Formal Verification Library in Pure-Kernel Lean 4.
 
-  Covers all 8 Clock-Domain Crossing & AXI-Stream primitives in `rtl/*.sv`:
+  Covers all 17 RTL primitives across 17 library proof modules in `rtl/*.sv`
+  (plus `CDCForge.RtlBridge` and `CDCForge.Audit`):
   - `CDCForge.Transition`: Labeled transition systems, clock interleaving, metastable sampling
   - `CDCForge.Gray`: Universal Gray code bijectivity, adjacency, Cummings full-mask, `cdcforge_gray_sync`
   - `CDCForge.SyncFF`: `cdcforge_sync_ff` (`STAGES >= 2`, async reset, bounded capture latency)
@@ -12,6 +13,13 @@
   - `CDCForge.BusMailbox`: `cdcforge_bus_mailbox` (1-entry AXI-Stream backpressure, stability, refinement)
   - `CDCForge.AsyncFifo`: `cdcforge_async_fifo` (universal `aw >= 1`, no overflow/underflow/collision, FIFO refinement)
   - `CDCForge.SkidBuffer`: `cdcforge_skid_buffer` (2-slot ping-pong + slice, 3-entry refinement, AXI stability)
+  - `CDCForge.EdgeSync`: `cdcforge_edge_sync` (synchronized edge detection, disjoint pulses, single-cycle duration)
+  - `CDCForge.ClkMux`: `cdcforge_clk_mux` (break-before-make glitch-free 2:1 clock mux, unilateral reset safety)
+  - `CDCForge.PulseAccum`: `cdcforge_pulse_accum` (zero-backpressure burst conservation & drain liveness)
+  - `CDCForge.SnapshotSync`: `cdcforge_snapshot_sync` (atomic telemetry snapshot, coordinated reset safety)
+  - `CDCForge.ReqResp`: `cdcforge_req_resp` (bidirectional hold quiescence, integrity, watchdog safety)
+  - `CDCForge.BramFifo`: `cdcforge_bram_fifo` (sync-read BRAM + FWFT, conservative levels, overflow/underflow)
+  - `CDCForge.ProtocolBridges`: `cdcforge_axis_cdc` & `cdcforge_axil_cdc` (AXI4-Stream/AXI4-Lite FSM refinement)
 -/
 import CDCForge.Transition
 import CDCForge.Gray

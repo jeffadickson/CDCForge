@@ -1,5 +1,6 @@
 // CDCForge Formal Contract: Glitch-Free Dual-Clock Multiplexer (`cdcforge_clk_mux`)
-// Proves mutual exclusion of clock enables across arbitrary async clk_a / clk_b edges.
+// Proves mutual exclusion of clock enables and glitch-free negedge-only reset shutdown
+// (`ASYNC_RST_GATE = 0` default) across arbitrary async clk_a / clk_b edges.
 contract CdcForgeClkMux for cdcforge_clk_mux {
     clock posedge clk_a;
 
@@ -9,10 +10,14 @@ contract CdcForgeClkMux for cdcforge_clk_mux {
     // Fundamental safety invariant: clk_a and clk_b enables are NEVER simultaneously high
     invariant mutual_exclusion: !(en_a_out && en_b_out);
 
-    // Individual async reset safety
-    invariant rst_a_disables_a: !rst_a_n => !en_a_out;
-    invariant rst_b_disables_b: !rst_b_n => !en_b_out;
+    // Async reset asserts `u_rst_*` -> `u_sync_*` immediately (`!en_*_pos`) while `en_*_neg`
+    // shuts down cleanly on `negedge clk_*` with zero runt pulse on `clk_out`
+    invariant rst_a_clears_pos_sync: !rst_a_n => !en_a_pos;
+    invariant rst_b_clears_pos_sync: !rst_b_n => !en_b_pos;
+    invariant rst_a_stays_off_once_cleared: (prev(!rst_a_n && !en_a_out) && !rst_a_n) => !en_a_out;
+    invariant rst_b_stays_off_once_cleared: (prev(!rst_b_n && !en_b_out) && !rst_b_n) => !en_b_out;
 
     cover clk_a_active: en_a_out && !en_b_out;
     cover clk_b_active: !en_a_out && en_b_out;
+    cover rst_a_glitched_free_drop: !rst_a_n && en_a_out && !en_a_pos;
 }

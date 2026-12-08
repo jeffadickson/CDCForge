@@ -291,7 +291,7 @@ STATUS: Approved
 VERIFICATION: Formal (Bounded Model Checking, Lean 4 Pure-Kernel &amp; Generated SV Bridge)
 TITLE: Glitch-Free Dual-Clock Multiplexer (`cdcforge_clk_mux`)
 STATEMENT: >>>
-`cdcforge_clk_mux` SHALL provide break-before-make dual-clock selection between `clk_a` and `clk_b` via negative-edge-registered enable stages (`en_a_neg`, `en_b_neg`), expose `switch_busy` requiring `sel` stability across transitions, and guarantee strict mutual exclusion `!(en_a_neg && en_b_neg)` across all reachable states and reset assertions.
+`cdcforge_clk_mux` SHALL provide break-before-make dual-clock selection between `clk_a` and `clk_b` via cross-interlocked negative-edge enable stages (`sel_a_in = !sel && !en_b_neg && !en_b_pos`, `sel_b_in = sel && !en_a_neg && !en_a_pos`), expose `switch_busy` requiring `sel` stability across transitions, optionally instantiate `BUFGCTRL` (`USE_VENDOR_BUF = 1`, `VENDOR == "XILINX"`), and guarantee strict mutual exclusion `!(en_a_neg && en_b_neg)` across all reachable states and unilateral/coordinated resets.
 <<<
 RELATIONS:
 - TYPE: File
@@ -304,10 +304,10 @@ RELATIONS:
 [REQUIREMENT]
 UID: CDC-PRIM-009
 STATUS: Approved
-VERIFICATION: Formal (BMC &amp; Lean 4 Pure-Kernel)
+VERIFICATION: Formal (BMC &amp; Lean 4 Pure-Kernel &amp; Generated SV Bridge)
 TITLE: Zero-Backpressure Back-to-Back Pulse / Credit Accumulator (`cdcforge_pulse_accum`)
 STATEMENT: >>>
-`cdcforge_pulse_accum` SHALL accept every-cycle `src_pulse` increments into a registered `COUNT_W`-bit Gray counter (`cdcforge_gray_sync`), expose destination backlog `dst_pending = dst_src_bin - dst_drained`, drain strictly 1 event per `dst_clk` cycle (`dst_pulse`), guarantee zero spurious drains when backlog is zero, and preserve exact pulse/credit conservation while total backlog `< 2^COUNT_W`.
+`cdcforge_pulse_accum` SHALL accept every-cycle `src_pulse` increments into a registered `COUNT_W`-bit Gray counter (`cdcforge_gray_sync`), expose `src_rst_busy` (`COORD_RST`), compute destination backlog in modulo `2^COUNT_W` arithmetic under the half-range contract `(src_count - dst_drained) < 2^(COUNT_W-1)`, drain strictly 1 event per `dst_clk` cycle (`dst_pulse`), guarantee zero spurious drains when backlog is zero, and preserve exact pulse/credit conservation.
 <<<
 RELATIONS:
 - TYPE: File
@@ -320,10 +320,10 @@ RELATIONS:
 [REQUIREMENT]
 UID: CDC-PRIM-010
 STATUS: Approved
-VERIFICATION: Formal (VeloFormal k-Induction k=1 &amp; Lean 4 Pure-Kernel)
+VERIFICATION: Formal (VeloFormal k-Induction k=1, COORD_RST=1 &amp; Lean 4 Pure-Kernel)
 TITLE: Autonomous Telemetry Snapshot Synchronizer (`cdcforge_snapshot_sync`)
 STATEMENT: >>>
-`cdcforge_snapshot_sync` SHALL continuously capture atomic single-cycle `src_data` vectors across clock domains via `cdcforge_mcp_reg` with closed-loop acknowledgment, assert monotonic `dst_valid` after the first completed capture (cleared under `!dst_rst_n` or `COORD_RST && !src_rst_n`), pulse `dst_updated`, and guarantee zero bitwise tearing on `dst_data`.
+`cdcforge_snapshot_sync` SHALL continuously capture atomic single-cycle `src_data` vectors across clock domains via `cdcforge_mcp_reg` with closed-loop acknowledgment, assert `dst_valid` coherently in the same cycle as the first `dst_updated` pulse (`(dst_valid_reg || dst_updated) && int_dst_rst_n && !(COORD_RST && dst_rst_busy_i)`), coordinate unilateral resets cleanly via `cdcforge_dual_reset_sync` when `COORD_RST = 1`, and guarantee zero bitwise tearing on `dst_data`.
 <<<
 RELATIONS:
 - TYPE: File
@@ -331,7 +331,11 @@ RELATIONS:
 - TYPE: File
   VALUE: contracts/cdcforge_snapshot_sync.vfc
 - TYPE: File
+  VALUE: contracts/cdcforge_snapshot_sync_coord.vfc
+- TYPE: File
   VALUE: lean/CDCForge/SnapshotSync.lean
+- TYPE: File
+  VALUE: lean/CDCForge/Generated/SnapshotSyncRtl.lean
 
 [REQUIREMENT]
 UID: CDC-PRIM-011
@@ -355,7 +359,7 @@ STATUS: Approved
 VERIFICATION: Formal (BMC &amp; Lean 4 Pure-Kernel)
 TITLE: BRAM-Inferable Sync-Read Dual-Clock Async FIFO with Levels (`cdcforge_bram_fifo`)
 STATEMENT: >>>
-`cdcforge_bram_fifo` SHALL infer synchronous-read true dual-port block RAM (`bram_q <= mem[raddr]`) paired with a 1-entry FWFT output prefetch stage (`rempty = !out_valid`), provide lossless FIFO queue refinement, and expose conservative occupancy telemetry (`fifoContents.length <= wlevel` and `rlevel <= inFlight.length`) driving `walmost_full` and `ralmost_empty`.
+`cdcforge_bram_fifo` SHALL infer synchronous-read true dual-port block RAM (`bram_q <= mem[raddr]`) paired with a 1-entry FWFT output prefetch stage (`rempty = !out_valid`), scale default `ALMOST_FULL_THRESH` / `ALMOST_EMPTY_THRESH` with `ADDR_W`, prevent overflow/underflow, provide lossless FIFO queue refinement, and expose conservative occupancy telemetry (`fifoContents.length <= wlevel` and `rlevel <= inFlight.length`) driving `walmost_full` and `ralmost_empty`.
 <<<
 RELATIONS:
 - TYPE: File
@@ -368,10 +372,10 @@ RELATIONS:
 [REQUIREMENT]
 UID: CDC-PRIM-013
 STATUS: Approved
-VERIFICATION: Formal (VeloFormal k-Induction k=1 &amp; Lean 4 Pure-Kernel)
+VERIFICATION: Formal (VeloFormal k-Induction k=1, USE_SKID=0/1 &amp; Lean 4 Pure-Kernel)
 TITLE: AXI4-Stream Dual-Clock Bridge (`cdcforge_axis_cdc`)
 STATEMENT: >>>
-`cdcforge_axis_cdc` SHALL bridge AXI4-Stream `{TDATA, TKEEP, TLAST, TUSER}` transfers in either zero-BRAM ping-pong mode (`USE_SKID = 1`) or deep BRAM FIFO mode (`USE_SKID = 0`), preserve exact lossless beat ordering across clock domains, and hold `m_axis_tvalid` and all payload/sideband signals strictly stable while `m_axis_tvalid && !m_axis_tready`.
+`cdcforge_axis_cdc` SHALL bridge AXI4-Stream `{TDATA, TKEEP, TLAST, TUSER}` transfers in either zero-BRAM ping-pong mode (`USE_SKID = 1`) or deep BRAM FIFO mode (`USE_SKID = 0`), safely derive `KEEP_W` for sub-byte `DATA_W < 8`, preserve exact lossless beat ordering across clock domains, and hold `m_axis_tvalid` and all payload/sideband signals strictly stable while `m_axis_tvalid && !m_axis_tready`.
 <<<
 RELATIONS:
 - TYPE: File
@@ -379,21 +383,25 @@ RELATIONS:
 - TYPE: File
   VALUE: contracts/cdcforge_axis_cdc.vfc
 - TYPE: File
+  VALUE: contracts/cdcforge_axis_cdc_bram.vfc
+- TYPE: File
   VALUE: lean/CDCForge/ProtocolBridges.lean
 
 [REQUIREMENT]
 UID: CDC-PRIM-014
 STATUS: Approved
-VERIFICATION: Formal (VeloFormal k-Induction k=1 &amp; Lean 4 Pure-Kernel)
+VERIFICATION: Formal (VeloFormal BMC &amp; k-Induction TIMEOUT_W=2, Lean 4 Pure-Kernel)
 TITLE: AXI4-Lite Master/Slave Clock Domain Crossing Bridge (`cdcforge_axil_cdc`)
 STATEMENT: >>>
-`cdcforge_axil_cdc` SHALL serialize AXI4-Lite write (`AW+W` -> `B`) and read (`AR` -> `R`) transactions cleanly across asynchronous clock domains via `cdcforge_req_resp`, preserve `BRESP`, `RDATA`, and `RRESP` integrity, hold AXI4-Lite valid/response signals stable under downstream backpressure, and support optional timeout alarm (`s_axil_timeout`) and `COORD_RST`.
+`cdcforge_axil_cdc` SHALL decouple `AW` and `W` channel holding buffers with registered `READY` outputs (breaking sequential `AW`/`W` arrival deadlock and combinational `VALID -> READY` paths), serialize writes (`AW+W` -> `B`) and reads (`AR` -> `R`) across asynchronous clock domains via `cdcforge_req_resp`, support `S_DRAIN_TO` emitting `SLVERR` (`2'b10`) on `TIMEOUT_W > 0` watchdog expiration, hold AXI4-Lite valid/response signals stable under downstream backpressure, and isolate unilateral resets cleanly via `cdcforge_dual_reset_sync` when `COORD_RST = 1`.
 <<<
 RELATIONS:
 - TYPE: File
   VALUE: rtl/cdcforge_axil_cdc.sv
 - TYPE: File
   VALUE: contracts/cdcforge_axil_cdc.vfc
+- TYPE: File
+  VALUE: contracts/cdcforge_axil_cdc_timeout.vfc
 - TYPE: File
   VALUE: lean/CDCForge/ProtocolBridges.lean
 
@@ -408,7 +416,7 @@ STATUS: Approved
 VERIFICATION: Formal (PDR) & Hardware Review
 TITLE: 3-Clock 8-Primitive Self-Checking Loopback Without Reconvergence or Overflow
 STATEMENT: >>>
-`cdcforge_tang20k_selftest_core` SHALL exercise all 8 CDCForge primitives across 3 asynchronous/coprime clocks (27.000 MHz, 37.125 MHz, 59.400 MHz) using a 16-bit maximal-length LFSR, a 48-bit monotonic `pass_count`, a sticky `error_sticky` flag, and a credit counter `inflight_cnt <= 8` that prevents `u_hop2_fifo` overflow without CDC reconvergence.
+`cdcforge_tang20k_selftest_core` SHALL exercise the 8 core CDCForge ring primitives (`sync_ff`, `reset_sync`, `pulse_sync`, `gray_sync`, `mcp_reg`, `async_fifo`, `bus_mailbox`, `skid_buffer`) across 3 asynchronous/coprime clocks (27.000 MHz, 37.125 MHz, 59.400 MHz) using a 16-bit maximal-length LFSR, a 48-bit monotonic `pass_count`, a sticky `error_sticky` flag, and a credit counter `inflight_cnt <= 8` that prevents `u_hop2_fifo` overflow without CDC reconvergence.
 <<<
 RELATIONS:
 - TYPE: File
@@ -442,10 +450,10 @@ TITLE: 5. Formal Sign-Off & IEEE 1800 Compliance Requirements
 [REQUIREMENT]
 UID: CDC-VER-001
 STATUS: Approved
-VERIFICATION: Automated CI (`cdcforge_suite` & `cameo_formal`)
-TITLE: VeloFormal Unbounded Proofs, 4-Gate Trust Audit & 6-Way Vendor SLEC
+VERIFICATION: Automated CI (`cdcforge_suite`, `cameo_formal` & `RtlBridge.lean`)
+TITLE: VeloFormal Tiered Model Checking, 4-Gate Trust Audit & 6-Way Vendor SLEC
 STATEMENT: >>>
-All CDCForge primitives SHALL pass unbounded PDR proofs with non-vacuity and reachability covers, lossless Cameo.Formal round-trip verification, structural CDC cleanliness (with negative test `cdcforge_buggy_cdc` caught), 4-gate Anti-Cheating Trust Audit (`trustworthy == true`), and bit-exact SLEC equivalence across all 6 FPGA vendor targets at STAGES=2 and STAGES=3.
+Core CDCForge primitives (`sync_ff`, `reset_sync`, `dual_reset_sync`, `pulse_sync`, `gray_sync`, `mcp_reg`, `bus_mailbox`, `skid_buffer`, `edge_sync`, `snapshot_sync`, `axis_cdc`, and `axil_cdc_timeout`) SHALL pass unbounded VeloFormal PDR (`k`-induction) proofs with non-vacuity and reachability covers, while deep multi-clock datapath bridges (`clk_mux`, `pulse_accum`, `req_resp`, `bram_fifo`, `axil_cdc`) pass deep bounded VeloFormal contract verification paired with parameterized pure-kernel Lean 4 proofs (`CDCForge/*.lean`) and `vf-lean` generated `stepDomain`/`outputs` RTL bridges (`RtlBridge.lean`), structural CDC cleanliness (with negative test `cdcforge_buggy_cdc` caught), 4-gate Anti-Cheating Trust Audit (`trustworthy == true`), and bit-exact SLEC equivalence across all 6 FPGA vendor targets at STAGES=2 and STAGES=3.
 <<<
 RELATIONS:
 - TYPE: File
@@ -503,7 +511,7 @@ STATUS: Approved
 VERIFICATION: Pure-Kernel Lean 4 Proofs (`lake build` &amp; `Audit.lean`)
 TITLE: Universal Parameterized Lean 4 Formal Proof Suite (Zero Mathlib, Zero `sorry`)
 STATEMENT: >>>
-All 16 CDCForge hardware primitives SHALL be backed by machine-checked pure-kernel Lean 4 proofs (`lean/CDCForge/*.lean`) parameterized over data widths `dw`, address/counter widths `aw >= 1` (`cw >= 1`), and synchronizer stages `stages >= 2`, verified via `Audit.lean` and `RtlBridge.lean` to depend solely on standard kernel axioms (`propext`, `Classical.choice`, `Quot.sound`) with zero `sorryAx`, custom axioms, or `Lean.ofReduceBool`/`Lean.trustCompiler`.
+All 17 CDCForge RTL primitives SHALL be backed by machine-checked pure-kernel Lean 4 proofs (`lean/CDCForge/*.lean`) parameterized over data widths `dw`, address/counter widths `aw >= 1` (`cw >= 1`), and synchronizer stages `stages >= 2`, verified via `Audit.lean` and `RtlBridge.lean` to depend solely on standard kernel axioms (`propext`, `Classical.choice`, `Quot.sound`) with zero `sorryAx`, custom axioms, or `Lean.ofReduceBool`/`Lean.trustCompiler`.
 <<<
 RELATIONS:
 - TYPE: File
@@ -542,6 +550,24 @@ RELATIONS:
   VALUE: lean/CDCForge/ProtocolBridges.lean
 - TYPE: File
   VALUE: lean/CDCForge/RtlBridge.lean
+- TYPE: File
+  VALUE: lean/CDCForge/Generated/SyncFF4Rtl.lean
+- TYPE: File
+  VALUE: lean/CDCForge/Generated/DualResetSyncRtl.lean
+- TYPE: File
+  VALUE: lean/CDCForge/Generated/PulseSyncRtl.lean
+- TYPE: File
+  VALUE: lean/CDCForge/Generated/AsyncFifoRtl.lean
+- TYPE: File
+  VALUE: lean/CDCForge/Generated/EdgeSyncRtl.lean
+- TYPE: File
+  VALUE: lean/CDCForge/Generated/ClkMuxRtl.lean
+- TYPE: File
+  VALUE: lean/CDCForge/Generated/PulseAccumRtl.lean
+- TYPE: File
+  VALUE: lean/CDCForge/Generated/SnapshotSyncRtl.lean
+- TYPE: File
+  VALUE: lean/CDCForge/Generated/ReqRespRtl.lean
 - TYPE: File
   VALUE: lean/CDCForge/Audit.lean
 

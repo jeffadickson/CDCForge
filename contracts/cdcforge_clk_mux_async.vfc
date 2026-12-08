@@ -1,0 +1,14 @@
+// CDCForge Formal Contract: Glitch-Free Dual-Clock Multiplexer (`ASYNC_RST_GATE = 1` mode)
+// Proves immediate async reset disable (`!rst_*_n => !en_*_out`) and mutual exclusion.
+contract CdcForgeClkMuxAsync for cdcforge_clk_mux {
+    clock posedge clk_a;
+
+    require sel_stable_while_switching: prev(switch_busy) => stable(sel);
+
+    invariant mutual_exclusion: !(en_a_out && en_b_out);
+    invariant rst_a_disables_a: !rst_a_n => !en_a_out;
+    invariant rst_b_disables_b: !rst_b_n => !en_b_out;
+
+    cover clk_a_active: en_a_out && !en_b_out;
+    cover clk_b_active: !en_a_out && en_b_out;
+}

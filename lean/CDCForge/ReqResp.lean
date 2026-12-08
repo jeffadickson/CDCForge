@@ -18,6 +18,7 @@
   Zero Mathlib, zero `sorry`, pure-kernel axioms only.
 -/
 import CDCForge.McpReg
+import CDCForge.DualResetSync
 
 namespace CDCForge
 
@@ -57,6 +58,7 @@ structure ReqRespState (reqW respW stages timeoutMax : Nat) where
   curReq       : BitVec reqW
   curResp      : BitVec respW
   reqLog       : List (BitVec reqW)
+  dstReqLog    : List (BitVec reqW)
   respLog      : List (BitVec respW)
 
 def ReqRespState.srcReqReady {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
@@ -107,6 +109,7 @@ def ReqRespState.init (reqW respW stages timeoutMax : Nat)
   , curReq := initReq
   , curResp := initResp
   , reqLog := []
+  , dstReqLog := []
   , respLog := [] }
 
 structure ReqRespSrcIn (reqW : Nat) where
@@ -161,12 +164,14 @@ def reqRespSrcUpdate {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
   let nextRValid := if accReq then s.srcRespValid else if capResp then true else if retResp then false else s.srcRespValid
   let nextRData := if capResp then s.respHold else s.srcRespData
   let nextToCnt :=
-    if accReq then 0
+    if timeoutMax == 0 then 0
+    else if accReq then 0
     else if s.srcWaitAck && (s.srcReqTog != s.ackSync ⟨stages - 1, by omega⟩) then
       if s.toCnt = timeoutMax then s.toCnt else s.toCnt + 1
     else 0
   let nextTimeout :=
-    if accReq then false
+    if timeoutMax == 0 then false
+    else if accReq then false
     else if s.srcWaitAck && (s.srcReqTog != s.ackSync ⟨stages - 1, by omega⟩) && (s.toCnt == timeoutMax) then true
     else s.srcTimeout
   let nextAck0 := resolveStage0Cnt s.ackWire s.dstAckCnt qAck0
@@ -220,6 +225,7 @@ def reqRespDstUpdate {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
     dstReqCnt := if startReq then s.dstReqCnt + 1 else s.dstReqCnt
     dstAckCnt := if sendResp then s.dstAckCnt + 1 else s.dstAckCnt
     curResp := if sendResp then inp.respData else s.curResp
+    dstReqLog := if startReq then s.dstReqLog ++ [s.reqHold] else s.dstReqLog
     respLog := if sendResp then s.respLog ++ [inp.respData] else s.respLog }
 
 def reqRespBothUpdate {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
@@ -302,9 +308,13 @@ structure ReqRespInv {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
   req_hold_eq  : s.dstAckCnt < s.srcReqCnt → s.reqHold = s.curReq
   resp_hold_eq : s.srcRespCnt < s.dstAckCnt → s.respHold = s.curResp
   src_rdata_eq : s.srcRespValid = true → s.srcRespData = s.curResp
-  req_log_eq   : s.reqLog.length = s.srcReqCnt
-  resp_log_eq  : s.respLog.length = s.dstAckCnt
-  resp_last_ok : 0 < s.dstAckCnt → s.respLog.getLast? = some s.curResp
+  req_log_eq      : s.reqLog.length = s.srcReqCnt
+  dst_req_log_eq  : s.dstReqLog.length = s.dstReqCnt
+  dst_req_last_ok : s.dstReqCnt = s.srcReqCnt → 0 < s.dstReqCnt → s.dstReqLog.getLast? = some s.curReq
+  resp_log_eq     : s.respLog.length = s.dstAckCnt
+  resp_last_ok    : 0 < s.dstAckCnt → s.respLog.getLast? = some s.curResp
+  to_cnt_le       : s.toCnt ≤ timeoutMax
+  zero_to_quiet   : timeoutMax = 0 → s.srcTimeout = false
 
 theorem req_resp_inv_init (reqW respW stages timeoutMax : Nat) (hst : stages ≥ 2)
     (initReq : BitVec reqW := 0#reqW) (initResp : BitVec respW := 0#respW)
@@ -337,8 +347,12 @@ theorem req_resp_inv_init (reqW respW stages timeoutMax : Nat) (hst : stages ≥
   , resp_hold_eq := fun h => by simp [ReqRespState.init] at h
   , src_rdata_eq := fun h => by simp [ReqRespState.init] at h
   , req_log_eq := rfl
+  , dst_req_log_eq := rfl
+  , dst_req_last_ok := fun _ h => by simp [ReqRespState.init] at h
   , resp_log_eq := rfl
-  , resp_last_ok := fun h => by simp [ReqRespState.init] at h }
+  , resp_last_ok := fun h => by simp [ReqRespState.init] at h
+  , to_cnt_le := Nat.zero_le _
+  , zero_to_quiet := fun _ => rfl }
 
 private theorem getLast?_append_rr {α : Type} {xs : List α} {x : α} :
     (xs ++ [x]).getLast? = some x := by
@@ -782,8 +796,30 @@ theorem req_resp_inv_preserved {reqW respW stages timeoutMax : Nat} (hst : stage
               | false => simp; exact hinv.src_rdata_eq
       , req_log_eq := by
           dsimp only [reqRespSrcUpdate]; cases rrAcc hst s₁ inp <;> simp [hinv.req_log_eq]
+      , dst_req_log_eq := hinv.dst_req_log_eq
+      , dst_req_last_ok := by
+          dsimp only [reqRespSrcUpdate]
+          cases ha : rrAcc hst s₁ inp with
+          | true =>
+            have h0 := h_sreq_eq_done ha
+            intro hne; simp only [↓reduceIte] at hne; exfalso; omega
+          | false => simpa using hinv.dst_req_last_ok
       , resp_log_eq := hinv.resp_log_eq
-      , resp_last_ok := hinv.resp_last_ok }
+      , resp_last_ok := hinv.resp_last_ok
+      , to_cnt_le := by
+          dsimp only [reqRespSrcUpdate]
+          split
+          · exact Nat.zero_le _
+          · split
+            · exact Nat.zero_le _
+            · split
+              · split
+                · exact hinv.to_cnt_le
+                · have := hinv.to_cnt_le; omega
+              · exact Nat.zero_le _
+      , zero_to_quiet := fun hz => by
+          dsimp only [reqRespSrcUpdate]
+          simp [hz] }
   | dstTick inp qReq0 h_rst h_req =>
     have hreq := resolveStage0Cnt_eq s₁.reqWire s₁.srcReqCnt (s₁.reqSyncCnt ⟨0, by omega⟩) qReq0
       (hinv.rwv.trans hinv.stog) hinv.rwp (fun _ => h_req0) h_req
@@ -969,13 +1005,25 @@ theorem req_resp_inv_preserved {reqW respW stages timeoutMax : Nat} (hst : stage
             exfalso; have := hinv.resp_v_iff.mp hrv; omega
           | false => simp; exact hinv.src_rdata_eq
       , req_log_eq := hinv.req_log_eq
+      , dst_req_log_eq := by
+          dsimp only [reqRespDstUpdate]; cases rrStart hst s₁ <;> simp [hinv.dst_req_log_eq]
+      , dst_req_last_ok := by
+          dsimp only [reqRespDstUpdate]
+          cases hs1 : rrStart hst s₁ with
+          | true =>
+            have hok := h_start_ok hs1
+            intro _ _; simp only [↓reduceIte, getLast?_append_rr]
+            congr 1; apply hinv.req_hold_eq; omega
+          | false => simpa using hinv.dst_req_last_ok
       , resp_log_eq := by
           dsimp only [reqRespDstUpdate]; cases rrSend s₁ inp <;> simp [hinv.resp_log_eq]
       , resp_last_ok := by
           dsimp only [reqRespDstUpdate]
           cases rrSend s₁ inp with
           | true => simp
-          | false => simp; exact hinv.resp_last_ok }
+          | false => simp; exact hinv.resp_last_ok
+      , to_cnt_le := hinv.to_cnt_le
+      , zero_to_quiet := hinv.zero_to_quiet }
   | bothTick sinp dinp qReq0 qAck0 h_srst h_drst h_req h_ack =>
     have hreq := resolveStage0Cnt_eq s₁.reqWire s₁.srcReqCnt (s₁.reqSyncCnt ⟨0, by omega⟩) qReq0
       (hinv.rwv.trans hinv.stog) hinv.rwp (fun _ => h_req0) h_req
@@ -1301,6 +1349,24 @@ theorem req_resp_inv_preserved {reqW respW stages timeoutMax : Nat} (hst : stage
       , req_log_eq := by
           dsimp only [reqRespBothUpdate, reqRespSrcUpdate]
           cases rrAcc hst s₁ sinp <;> simp [hinv.req_log_eq]
+      , dst_req_log_eq := by
+          dsimp only [reqRespBothUpdate, reqRespDstUpdate]
+          cases rrStart hst s₁ <;> simp [hinv.dst_req_log_eq]
+      , dst_req_last_ok := by
+          dsimp only [reqRespBothUpdate, reqRespSrcUpdate, reqRespDstUpdate]
+          cases ha : rrAcc hst s₁ sinp with
+          | true =>
+            have h0 := h_sreq_eq_done ha
+            have hsf : rrStart hst s₁ = false := Bool.eq_false_iff.mpr (fun hs => h_no_acc_start ⟨ha, hs⟩)
+            simp only [hsf, Bool.false_eq_true, ↓reduceIte]
+            intro heq; exfalso; omega
+          | false =>
+            cases hs1 : rrStart hst s₁ with
+            | true =>
+              have hok := h_start_ok hs1
+              intro _ _; simp only [↓reduceIte, getLast?_append_rr]
+              congr 1; apply hinv.req_hold_eq; omega
+            | false => simpa using hinv.dst_req_last_ok
       , resp_log_eq := by
           dsimp only [reqRespBothUpdate, reqRespDstUpdate]
           cases rrSend s₁ dinp <;> simp [hinv.resp_log_eq]
@@ -1308,7 +1374,21 @@ theorem req_resp_inv_preserved {reqW respW stages timeoutMax : Nat} (hst : stage
           dsimp only [reqRespBothUpdate, reqRespDstUpdate]
           cases rrSend s₁ dinp with
           | true => simp
-          | false => simp; exact hinv.resp_last_ok }
+          | false => simp; exact hinv.resp_last_ok
+      , to_cnt_le := by
+          dsimp only [reqRespBothUpdate, reqRespSrcUpdate]
+          split
+          · exact Nat.zero_le _
+          · split
+            · exact Nat.zero_le _
+            · split
+              · split
+                · exact hinv.to_cnt_le
+                · have := hinv.to_cnt_le; omega
+              · exact Nat.zero_le _
+      , zero_to_quiet := fun hz => by
+          dsimp only [reqRespBothUpdate, reqRespSrcUpdate]
+          simp [hz] }
 
 /-- Flagship Forward Quiescence Theorem: whenever destination is non-idle (`dstState ≠ .idle`),
     `srcReqReady = false`, `reqHold` equals `curReq`, and `reqHold` cannot mutate on `srcTick`. -/
@@ -1398,7 +1478,7 @@ theorem req_resp_roundtrip_refinement {reqW respW stages timeoutMax : Nat} (hst 
     counters or holding registers. -/
 theorem req_resp_timeout_preserves_inv {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
     (s₁ : ReqRespState reqW respW stages timeoutMax) (inp : ReqRespSrcIn reqW) (qAck0 : Bool)
-    (hinv : ReqRespInv hst s₁)
+    (hinv : ReqRespInv hst s₁) (hpos : 0 < timeoutMax)
     (h_rst : s₁.srcRstN = true) (h_ack : s₁.ackWire.sample qAck0)
     (h_wait : s₁.srcWaitAck = true) (h_to : s₁.toCnt = timeoutMax)
     (h_neq : (s₁.srcReqTog != s₁.ackSync ⟨stages - 1, by omega⟩) = true) :
@@ -1410,8 +1490,602 @@ theorem req_resp_timeout_preserves_inv {reqW respW stages timeoutMax : Nat} (hst
     simp [ReqRespState.srcReqReady, h_wait]
   have hacc_f : rrAcc hst s₁ inp = false := by
     simp [rrAcc, hready_f]
+  have hnz : (timeoutMax == 0) = false := beq_false_of_ne (by omega)
   refine ⟨hinv2, ?_⟩
   dsimp [reqRespSrcUpdate]
-  simp [hacc_f, h_wait, h_to, h_neq]
+  simp [hnz, hacc_f, h_wait, h_to, h_neq]
+
+/-- When `TIMEOUT_W = 0` (`timeoutMax = 0`), `srcTimeout` is always `false`. -/
+theorem req_resp_zero_timeout_always_false {reqW respW stages : Nat} (hst : stages ≥ 2)
+    (s : ReqRespState reqW respW stages 0) (hinv : ReqRespInv hst s) :
+    s.srcTimeout = false :=
+  hinv.zero_to_quiet rfl
+
+/-- Destination Request Integrity Theorem: whenever destination presents `dstReqValid = true`,
+    `dstReqData` matches the exact word recorded in `dstReqLog.getLast?` and `dstReqLog.length = s.dstReqCnt`. -/
+theorem req_resp_dst_req_integrity {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
+    (s : ReqRespState reqW respW stages timeoutMax) (hinv : ReqRespInv hst s)
+    (hdv : s.dstReqValid = true) :
+    s.dstReqData = s.curReq ∧ s.dstReqLog.getLast? = some s.dstReqData ∧
+    s.dstReqLog.length = s.srcReqCnt := by
+  have hst_w := hinv.dst_req_v_eq.mp hdv
+  have hlt := hinv.dst_req_lt (by rw [hst_w]; decide)
+  have h1 := hinv.dreq_le_reqS
+  have h2 := hinv.rmono ⟨0, by omega⟩ ⟨stages - 1, by omega⟩ (by dsimp; omega)
+  have h3 := hinv.reqS0_le_sreq
+  have h4 := hinv.done_le_resp; have h5 := hinv.resp_le_ackS
+  have h6 := hinv.amono ⟨0, by omega⟩ ⟨stages - 1, by omega⟩ (by dsimp; omega)
+  have h7 := hinv.ackS0_le_dack; have h8 := hinv.sreq_le_succ
+  have heq : s.dstReqCnt = s.srcReqCnt := by omega
+  have hrd := hinv.dst_req_d_eq hdv
+  exact ⟨hrd, hrd ▸ hinv.dst_req_last_ok heq (by omega), by rw [hinv.dst_req_log_eq, heq]⟩
+
+/-- Destination Capture Progress Theorem (Liveness): when `dstState = .idle` and
+    `dstReqPending = true`, a `.dstTick` launches `dstReqValid = true` with `dstReqData = s₁.curReq`,
+    sets `dstState = .waitReq`, and preserves `ReqRespInv`. -/
+theorem req_resp_dst_capture_progress {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
+    (s₁ s₂ : ReqRespState reqW respW stages timeoutMax) (inp : ReqRespDstIn respW)
+    (hinv : ReqRespInv hst s₁) (hstep : ReqRespStep hst s₁ (.dstTick inp) s₂)
+    (hidle : s₁.dstState = .idle) (hpend : s₁.dstReqPending hst = true) :
+    ReqRespInv hst s₂ ∧ s₂.dstReqValid = true ∧ s₂.dstState = .waitReq ∧ s₂.dstReqData = s₁.curReq := by
+  have hinv2 := req_resp_inv_preserved hst s₁ s₂ (.dstTick inp) hinv hstep
+  have hst1 : rrStart hst s₁ = true := by simp [rrStart, hidle, hpend]
+  have hdak := hinv.dst_idle_iff.mp hidle
+  have hpend_c : s₁.reqSyncCnt ⟨stages - 1, by omega⟩ = s₁.dstAckCnt + 1 :=
+    (rr_dst_pend_iff hst s₁ hinv).mp hpend
+  have h1 := hinv.dreq_le_reqS
+  have h2 := hinv.rmono ⟨0, by omega⟩ ⟨stages - 1, by omega⟩ (by dsimp; omega)
+  have h3 := hinv.reqS0_le_sreq
+  have hreq : s₁.reqHold = s₁.curReq := hinv.req_hold_eq (by omega)
+  cases hstep
+  refine ⟨hinv2, by simp [reqRespDstUpdate, hst1], by simp [reqRespDstUpdate, hst1],
+    by simp [reqRespDstUpdate, hst1, hreq]⟩
+
+/-! ### `COORD_RST = 1` Coordinated-Reset Extension (`cdcforge_req_resp.sv`) -/
+
+structure ReqRespCoordState (reqW respW stages timeoutMax : Nat) where
+  coordRst : Bool
+  drst     : DualResetState stages
+  rr       : ReqRespState reqW respW stages timeoutMax
+
+def ReqRespCoordState.initCoordAsserted (reqW respW stages timeoutMax : Nat)
+    (initReq : BitVec reqW := 0#reqW) (initResp : BitVec respW := 0#respW)
+    (coordRst : Bool := true) : ReqRespCoordState reqW respW stages timeoutMax :=
+  { coordRst := coordRst
+  , drst := DualResetState.initAsserted stages
+  , rr := ReqRespState.init reqW respW stages timeoutMax initReq initResp false false }
+
+def ReqRespCoordState.srcRstBusy {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
+    (s : ReqRespCoordState reqW respW stages timeoutMax) : Bool :=
+  if s.coordRst then s.drst.srcRstBusy hst else false
+
+def ReqRespCoordState.dstRstBusy {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
+    (s : ReqRespCoordState reqW respW stages timeoutMax) : Bool :=
+  if s.coordRst then s.drst.dstRstBusy hst else false
+
+def ReqRespCoordState.srcReqReady {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
+    (s : ReqRespCoordState reqW respW stages timeoutMax) : Bool :=
+  !s.srcRstBusy hst && s.rr.srcReqReady hst
+
+def ReqRespCoordState.dstReqValid {reqW respW stages timeoutMax : Nat}
+    (s : ReqRespCoordState reqW respW stages timeoutMax) : Bool :=
+  s.rr.dstReqValid
+
+def ReqRespCoordState.srcRespValid {reqW respW stages timeoutMax : Nat}
+    (s : ReqRespCoordState reqW respW stages timeoutMax) : Bool :=
+  s.rr.srcRespValid
+
+private def rrQuiet {reqW respW stages timeoutMax : Nat}
+    (m : ReqRespState reqW respW stages timeoutMax) : Prop :=
+  m.srcReqTog = false ∧ m.srcWaitAck = false ∧ m.srcRespValid = false ∧ m.srcRespData = 0#respW ∧
+  m.srcTimeout = false ∧ m.toCnt = 0 ∧
+  m.dstState = .idle ∧ m.dstReqValid = false ∧ m.dstReqData = 0#reqW ∧ m.dstAckTog = false ∧
+  m.reqWire.val = false ∧ m.reqWire.pendingOld = none ∧
+  m.ackWire.val = false ∧ m.ackWire.pendingOld = none ∧
+  (∀ k : Fin stages, m.reqSync k = false ∧ m.reqSyncCnt k = 0 ∧ m.ackSync k = false ∧ m.ackSyncCnt k = 0) ∧
+  m.srcReqCnt = 0 ∧ m.dstReqCnt = 0 ∧ m.dstAckCnt = 0 ∧ m.srcRespCnt = 0 ∧ m.srcDoneCnt = 0 ∧
+  m.reqLog = [] ∧ m.dstReqLog = [] ∧ m.respLog = []
+
+private def resetRrKeepHolds {reqW respW stages timeoutMax : Nat}
+    (initReq : BitVec reqW) (initResp : BitVec respW) (sr dr : Bool := false) :
+    ReqRespState reqW respW stages timeoutMax :=
+  ReqRespState.init reqW respW stages timeoutMax initReq initResp sr dr
+
+private theorem rrQuiet_init (reqW respW stages timeoutMax : Nat)
+    (initReq : BitVec reqW) (initResp : BitVec respW) (sr dr : Bool) :
+    rrQuiet (ReqRespState.init reqW respW stages timeoutMax initReq initResp sr dr) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    (fun _ => ⟨rfl, rfl, rfl, rfl⟩), rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+private theorem rrQuiet_inv {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
+    {m : ReqRespState reqW respW stages timeoutMax} (hq : rrQuiet m) (sr dr : Bool) :
+    @ReqRespInv reqW respW stages timeoutMax hst { m with srcRstN := sr, dstRstN := dr } := by
+  rcases hq with ⟨hstog, hswa, hsrv, hsrd, hsto, htoc, hdst, hdrv, hdrd, hdat,
+    hrwv, hrwp, hawv, hawp, hchains, hsrc, hdreq, hdack, hsrsp, hsdn, hrl, hdrl, hrspl⟩
+  refine
+    { stog := by simp [hstog, hsrc, parityBit]
+    , rs := fun i => by simp [(hchains i).1, (hchains i).2.1, parityBit]
+    , dtog := by simp [hdat, hdack, parityBit]
+    , as_eq := fun i => by simp [(hchains i).2.2.1, (hchains i).2.2.2, parityBit]
+    , rwv := by simp [hrwv, hstog]
+    , rwp := fun _ h => by simp [hrwp] at h
+    , awv := by simp [hawv, hdat]
+    , awp := fun _ h => by simp [hawp] at h
+    , rmono := fun i j _ => by simp [(hchains i).2.1, (hchains j).2.1]
+    , amono := fun i j _ => by simp [(hchains i).2.2.2, (hchains j).2.2.2]
+    , done_le_resp := by simp [hsdn, hsrsp]
+    , resp_le_ackS := by simp [hsrsp, (hchains ⟨stages - 1, by omega⟩).2.2.2]
+    , ackS0_le_dack := by simp [(hchains ⟨0, by omega⟩).2.2.2, hdack]
+    , dack_le_dreq := by simp [hdack, hdreq]
+    , dreq_le_reqS := by simp [hdreq, (hchains ⟨stages - 1, by omega⟩).2.1]
+    , reqS0_le_sreq := by simp [(hchains ⟨0, by omega⟩).2.1, hsrc]
+    , sreq_le_succ := by simp [hsrc, hsdn]
+    , wait_ack_iff := by simp [hswa, hsrsp, hsrc]
+    , resp_v_iff := by simp [hsrv, hsdn, hsrsp]
+    , dst_idle_iff := by simp [hdst, hdack, hdreq]
+    , dst_req_lt := fun h => absurd hdst h
+    , dst_req_v_eq := by simp [hdrv, hdst]
+    , dst_req_d_eq := fun h => by simp [hdrv] at h
+    , req_hold_eq := fun h => by simp [hdack, hsrc] at h
+    , resp_hold_eq := fun h => by simp [hsrsp, hdack] at h
+    , src_rdata_eq := fun h => by simp [hsrv] at h
+    , req_log_eq := by simp [hrl, hsrc]
+    , dst_req_log_eq := by simp [hdrl, hdreq]
+    , dst_req_last_ok := fun _ h => by simp [hdreq] at h
+    , resp_log_eq := by simp [hrspl, hdack]
+    , resp_last_ok := fun h => by simp [hdack] at h
+    , to_cnt_le := by simp [htoc]
+    , zero_to_quiet := fun _ => hsto }
+
+private theorem rrQuiet_src_quiet {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
+    {m : ReqRespState reqW respW stages timeoutMax} (hq : rrQuiet m)
+    (inp : ReqRespSrcIn reqW) (h_no_acc : (inp.reqValid && m.srcReqReady hst) = false)
+    {qAck0 : Bool} (ha : m.ackWire.sample qAck0) :
+    rrQuiet (reqRespSrcUpdate hst m inp qAck0) := by
+  rcases hq with ⟨hstog, hswa, hsrv, hsrd, hsto, htoc, hdst, hdrv, hdrd, hdat,
+    hrwv, hrwp, hawv, hawp, hchains, hsrc, hdreq, hdack, hsrsp, hsdn, hrl, hdrl, hrspl⟩
+  have hqa0 : qAck0 = false := by
+    cases hqa : qAck0
+    · rfl
+    · simp_all [BoolWire.sample, BoolSample]
+  subst hqa0
+  have hacc : rrAcc hst m inp = false := by simp [rrAcc, h_no_acc]
+  have hcap : rrCap hst m inp = false := by simp [rrCap, hswa]
+  have hret : rrRet hst m inp = false := by simp [rrRet, hsrv]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hdst, hdrv, hdrd, hdat, ?_, ?_,
+    by simp [reqRespSrcUpdate, hawv], by simp [reqRespSrcUpdate], fun i => ?_,
+    ?_, hdreq, hdack, ?_, ?_, ?_, hdrl, hrspl⟩
+  · simp [reqRespSrcUpdate, hacc, hstog]
+  · simp [reqRespSrcUpdate, hacc, hcap, hswa]
+  · simp [reqRespSrcUpdate, hacc, hcap, hret, hsrv]
+  · simp [reqRespSrcUpdate, hcap, hsrd]
+  · dsimp [reqRespSrcUpdate]
+    by_cases ht0 : timeoutMax == 0
+    · simp [ht0]
+    · simp [ht0, hacc, hswa, hsto]
+  · dsimp [reqRespSrcUpdate]
+    by_cases ht0 : timeoutMax == 0
+    · simp [ht0]
+    · simp [ht0, hacc, hswa]
+  · simp [reqRespSrcUpdate, hacc, hstog, hrwv, BoolWire.launch]
+  · dsimp [reqRespSrcUpdate]; unfold BoolWire.launch
+    simp [hacc, hstog, hrwv, hrwp]
+  · by_cases hi0 : i.val = 0
+    · simp [reqRespSrcUpdate, shiftStage, hi0, resolveStage0Cnt, hawv, hdat, hdack,
+        (hchains i).1, (hchains i).2.1]
+    · refine ⟨?_, ?_, ?_, ?_⟩
+      · simp [reqRespSrcUpdate, hchains]
+      · simp [reqRespSrcUpdate, hchains]
+      · simp [reqRespSrcUpdate, shiftStage, hi0, (hchains ⟨i.val - 1, by omega⟩).2.2.1]
+      · simp [reqRespSrcUpdate, shiftStage, hi0, (hchains ⟨i.val - 1, by omega⟩).2.2.2]
+  · simp [reqRespSrcUpdate, hacc, hsrc]
+  · simp [reqRespSrcUpdate, hcap, hsrsp]
+  · simp [reqRespSrcUpdate, hret, hsdn]
+  · simp [reqRespSrcUpdate, hacc, hrl]
+
+private theorem rrQuiet_dst_quiet {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
+    {m : ReqRespState reqW respW stages timeoutMax} (hq : rrQuiet m)
+    (inp : ReqRespDstIn respW) {qReq0 : Bool} (hr : m.reqWire.sample qReq0) :
+    rrQuiet (reqRespDstUpdate hst m inp qReq0) := by
+  rcases hq with ⟨hstog, hswa, hsrv, hsrd, hsto, htoc, hdst, hdrv, hdrd, hdat,
+    hrwv, hrwp, hawv, hawp, hchains, hsrc, hdreq, hdack, hsrsp, hsdn, hrl, hdrl, hrspl⟩
+  have hqr0 : qReq0 = false := by
+    cases hqr : qReq0
+    · rfl
+    · simp_all [BoolWire.sample, BoolSample]
+  subst hqr0
+  have hst1 : rrStart hst m = false := by
+    simp [rrStart, ReqRespState.dstReqPending, ReqRespState.dstReqSync,
+      (hchains ⟨stages - 1, by omega⟩).1, hdat]
+  have hda1 : rrAccDst m inp = false := by simp [rrAccDst, hdst]
+  have hsd1 : rrSend m inp = false := by simp [rrSend, hdst]
+  refine ⟨hstog, hswa, hsrv, hsrd, hsto, htoc, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun i => ?_,
+    hsrc, ?_, ?_, hsrsp, hsdn, hrl, ?_, ?_⟩
+  · simp [reqRespDstUpdate, hst1, hda1, hsd1, hdst]
+  · simp [reqRespDstUpdate, hst1, hda1, hdrv]
+  · simp [reqRespDstUpdate, hst1, hdrd]
+  · simp [reqRespDstUpdate, hsd1, hdat]
+  · simp [reqRespDstUpdate, hrwv]
+  · simp [reqRespDstUpdate]
+  · simp [reqRespDstUpdate, hsd1, hawv, hdat, BoolWire.launch]
+  · dsimp [reqRespDstUpdate]; unfold BoolWire.launch
+    simp [hsd1, hawv, hawp, hdat]
+  · by_cases hi0 : i.val = 0
+    · simp [reqRespDstUpdate, shiftStage, hi0, resolveStage0Cnt, hrwv, hstog, hsrc,
+        (hchains i).2.2.1, (hchains i).2.2.2]
+    · refine ⟨?_, ?_, ?_, ?_⟩
+      · simp [reqRespDstUpdate, shiftStage, hi0, (hchains ⟨i.val - 1, by omega⟩).1]
+      · simp [reqRespDstUpdate, shiftStage, hi0, (hchains ⟨i.val - 1, by omega⟩).2.1]
+      · simp [reqRespDstUpdate, hchains]
+      · simp [reqRespDstUpdate, hchains]
+  · simp [reqRespDstUpdate, hst1, hdreq]
+  · simp [reqRespDstUpdate, hsd1, hdack]
+  · simp [reqRespDstUpdate, hst1, hdrl]
+  · simp [reqRespDstUpdate, hsd1, hrspl]
+
+inductive ReqRespCoordEvent (reqW respW : Nat) where
+  | srcTick (inp : ReqRespSrcIn reqW)
+  | dstTick (inp : ReqRespDstIn respW)
+  | bothTick (sinp : ReqRespSrcIn reqW) (dinp : ReqRespDstIn respW)
+  | assertSrcRst (initReq : BitVec reqW) (initResp : BitVec respW)
+  | assertDstRst (initReq : BitVec reqW) (initResp : BitVec respW)
+  | deassertSrcRst
+  | deassertDstRst
+  | rstDirect (initReq : BitVec reqW) (initResp : BitVec respW)
+  deriving DecidableEq, Repr
+
+inductive ReqRespCoordStep {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2) :
+    ReqRespCoordState reqW respW stages timeoutMax → ReqRespCoordEvent reqW respW →
+    ReqRespCoordState reqW respW stages timeoutMax → Prop where
+  | srcTick (s : ReqRespCoordState reqW respW stages timeoutMax)
+      (drst' : DualResetState stages) (inp : ReqRespSrcIn reqW) (qAck0 : Bool)
+      (h_c : s.coordRst = true)
+      (h_dr : DualResetStep hst s.drst .srcTick drst')
+      (h_ack : s.rr.ackWire.sample qAck0) :
+      ReqRespCoordStep hst s (.srcTick inp)
+        (if s.drst.srcSrstN hst then
+          { s with drst := drst', rr := reqRespSrcUpdate hst s.rr { inp with reqValid := inp.reqValid && !(s.drst.srcRstBusy hst) } qAck0 }
+         else
+          { s with drst := drst', rr := { s.rr with srcRstN := drst'.srcSrstN hst } })
+  | dstTick (s : ReqRespCoordState reqW respW stages timeoutMax)
+      (drst' : DualResetState stages) (inp : ReqRespDstIn respW) (qReq0 : Bool)
+      (h_c : s.coordRst = true)
+      (h_dr : DualResetStep hst s.drst .dstTick drst')
+      (h_req : s.rr.reqWire.sample qReq0) :
+      ReqRespCoordStep hst s (.dstTick inp)
+        (if s.drst.dstSrstN hst then
+          { s with drst := drst', rr := reqRespDstUpdate hst s.rr inp qReq0 }
+         else
+          { s with drst := drst', rr := { s.rr with dstRstN := drst'.dstSrstN hst } })
+  | bothTick (s : ReqRespCoordState reqW respW stages timeoutMax)
+      (drst' : DualResetState stages) (sinp : ReqRespSrcIn reqW) (dinp : ReqRespDstIn respW)
+      (qReq0 qAck0 : Bool) (h_c : s.coordRst = true)
+      (h_dr : DualResetStep hst s.drst .bothTick drst')
+      (h_req : s.rr.reqWire.sample qReq0) (h_ack : s.rr.ackWire.sample qAck0) :
+      ReqRespCoordStep hst s (.bothTick sinp dinp)
+        (if (s.drst.srcSrstN hst && s.drst.dstSrstN hst) then
+          { s with drst := drst', rr := reqRespBothUpdate hst s.rr { sinp with reqValid := sinp.reqValid && !(s.drst.srcRstBusy hst) } dinp qReq0 qAck0 }
+         else
+          { s with
+            drst := drst'
+            rr := { s.rr with srcRstN := drst'.srcSrstN hst, dstRstN := drst'.dstSrstN hst } })
+  | assertSrcRst (s : ReqRespCoordState reqW respW stages timeoutMax)
+      (drst' : DualResetState stages) (initReq : BitVec reqW) (initResp : BitVec respW)
+      (h_c : s.coordRst = true) (h_dr : DualResetStep hst s.drst .assertSrc drst') :
+      ReqRespCoordStep hst s (.assertSrcRst initReq initResp)
+        { coordRst := true
+        , drst := drst'
+        , rr := resetRrKeepHolds initReq initResp false false }
+  | assertDstRst (s : ReqRespCoordState reqW respW stages timeoutMax)
+      (drst' : DualResetState stages) (initReq : BitVec reqW) (initResp : BitVec respW)
+      (h_c : s.coordRst = true) (h_dr : DualResetStep hst s.drst .assertDst drst') :
+      ReqRespCoordStep hst s (.assertDstRst initReq initResp)
+        { coordRst := true
+        , drst := drst'
+        , rr := resetRrKeepHolds initReq initResp false false }
+  | deassertSrcRst (s : ReqRespCoordState reqW respW stages timeoutMax)
+      (drst' : DualResetState stages) (h_c : s.coordRst = true)
+      (h_dr : DualResetStep hst s.drst .deassertSrc drst') :
+      ReqRespCoordStep hst s .deassertSrcRst
+        (if drst'.combArstN then { s with drst := drst' }
+         else { coordRst := true, drst := drst', rr := resetRrKeepHolds (0#reqW) (0#respW) false false })
+  | deassertDstRst (s : ReqRespCoordState reqW respW stages timeoutMax)
+      (drst' : DualResetState stages) (h_c : s.coordRst = true)
+      (h_dr : DualResetStep hst s.drst .deassertDst drst') :
+      ReqRespCoordStep hst s .deassertDstRst
+        (if drst'.combArstN then { s with drst := drst' }
+         else { coordRst := true, drst := drst', rr := resetRrKeepHolds (0#reqW) (0#respW) false false })
+  | rstDirect (s : ReqRespCoordState reqW respW stages timeoutMax)
+      (initReq : BitVec reqW) (initResp : BitVec respW) :
+      ReqRespCoordStep hst s (.rstDirect initReq initResp)
+        { coordRst := false
+        , drst := DualResetState.initAsserted stages
+        , rr := ReqRespState.init reqW respW stages timeoutMax initReq initResp true true }
+
+structure ReqRespCoordInv {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
+    (s : ReqRespCoordState reqW respW stages timeoutMax) : Prop where
+  rr_inv : ReqRespInv hst s.rr
+  drst_inv : DualResetInv hst s.drst
+  coord_src_eq : s.coordRst = true → s.rr.srcRstN = s.drst.srcSrstN hst
+  coord_dst_eq : s.coordRst = true → s.rr.dstRstN = s.drst.dstSrstN hst
+  coord_busy_quiet : s.coordRst = true →
+    (s.drst.srcSrstN hst = false ∨ s.drst.dstSrstN hst = false) → rrQuiet s.rr
+
+theorem req_resp_coord_inv_init (reqW respW stages timeoutMax : Nat) (hst : stages ≥ 2)
+    (initReq : BitVec reqW := 0#reqW) (initResp : BitVec respW := 0#respW)
+    (coordRst : Bool := true) :
+    ReqRespCoordInv hst
+      (ReqRespCoordState.initCoordAsserted reqW respW stages timeoutMax initReq initResp coordRst) :=
+  { rr_inv := req_resp_inv_init reqW respW stages timeoutMax hst initReq initResp false false
+  , drst_inv := dual_reset_inv_init stages hst
+  , coord_src_eq := (fun _ => rfl)
+  , coord_dst_eq := (fun _ => rfl)
+  , coord_busy_quiet := (fun _ _ => rrQuiet_init reqW respW stages timeoutMax initReq initResp false false) }
+
+private theorem drst_src_tick_mono_rr {stages : Nat} (hst : stages ≥ 2)
+    {d d' : DualResetState stages} (hi : DualResetInv hst d)
+    (hdr : DualResetStep hst d .srcTick d') (ht : d.srcSrstN hst = true) :
+    d'.srcSrstN hst = true := by
+  cases hdr with
+  | srcTick srcRst' _ h_src _ =>
+    have har : d.srcRst.arstN = true := by
+      cases h : d.srcRst.arstN with
+      | false =>
+        have hf := async_assert_immediate hst d.srcRst hi.src_inv h
+        change d.srcSrstN hst = false at hf
+        rw [ht] at hf; cases hf
+      | true => rfl
+    exact (monotonic_glitch_free_release hst d.srcRst srcRst' hi.src_inv ht har h_src).2
+
+private theorem drst_dst_tick_mono_rr {stages : Nat} (hst : stages ≥ 2)
+    {d d' : DualResetState stages} (hi : DualResetInv hst d)
+    (hdr : DualResetStep hst d .dstTick d') (ht : d.dstSrstN hst = true) :
+    d'.dstSrstN hst = true := by
+  cases hdr with
+  | dstTick dstRst' _ h_dst _ =>
+    have har : d.dstRst.arstN = true := by
+      cases h : d.dstRst.arstN with
+      | false =>
+        have hf := async_assert_immediate hst d.dstRst hi.dst_inv h
+        change d.dstSrstN hst = false at hf
+        rw [ht] at hf; cases hf
+      | true => rfl
+    exact (monotonic_glitch_free_release hst d.dstRst dstRst' hi.dst_inv ht har h_dst).2
+
+private theorem drst_both_tick_mono_rr {stages : Nat} (hst : stages ≥ 2)
+    {d d' : DualResetState stages} (hi : DualResetInv hst d)
+    (hdr : DualResetStep hst d .bothTick d') :
+    (d.srcSrstN hst = true → d'.srcSrstN hst = true) ∧
+    (d.dstSrstN hst = true → d'.dstSrstN hst = true) := by
+  cases hdr with
+  | bothTick srcRst' dstRst' _ _ h_src h_dst _ _ =>
+    refine ⟨?_, ?_⟩
+    · intro ht
+      have har : d.srcRst.arstN = true := by
+        cases h : d.srcRst.arstN with
+        | false =>
+          have hf := async_assert_immediate hst d.srcRst hi.src_inv h
+          change d.srcSrstN hst = false at hf
+          rw [ht] at hf; cases hf
+        | true => rfl
+      exact (monotonic_glitch_free_release hst d.srcRst srcRst' hi.src_inv ht har h_src).2
+    · intro ht
+      have har : d.dstRst.arstN = true := by
+        cases h : d.dstRst.arstN with
+        | false =>
+          have hf := async_assert_immediate hst d.dstRst hi.dst_inv h
+          change d.dstSrstN hst = false at hf
+          rw [ht] at hf; cases hf
+        | true => rfl
+      exact (monotonic_glitch_free_release hst d.dstRst dstRst' hi.dst_inv ht har h_dst).2
+
+theorem req_resp_coord_inv_preserved {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
+    (s₁ s₂ : ReqRespCoordState reqW respW stages timeoutMax) (ev : ReqRespCoordEvent reqW respW)
+    (hinv : ReqRespCoordInv hst s₁) (hstep : ReqRespCoordStep hst s₁ ev s₂) :
+    ReqRespCoordInv hst s₂ := by
+  cases hstep with
+  | srcTick drst' inp qAck0 h_c h_dr h_ack =>
+    have hdr_inv' := dual_reset_inv_preserved hst s₁.drst drst' .srcTick hinv.drst_inv h_dr
+    have h_deq : drst'.dstSrstN hst = s₁.drst.dstSrstN hst := by cases h_dr; rfl
+    cases hsn : s₁.drst.srcSrstN hst with
+    | true =>
+      have hsr : s₁.rr.srcRstN = true := (hinv.coord_src_eq h_c).trans hsn
+      have hsr' := drst_src_tick_mono_rr hst hinv.drst_inv h_dr hsn
+      simp only [↓reduceIte]
+      have hm := req_resp_inv_preserved hst s₁.rr _ (.srcTick { inp with reqValid := inp.reqValid && !(s₁.drst.srcRstBusy hst) })
+        hinv.rr_inv (ReqRespStep.srcTick s₁.rr _ qAck0 hsr h_ack)
+      exact
+        { rr_inv := hm
+        , drst_inv := hdr_inv'
+        , coord_src_eq := (fun _ => by simp [reqRespSrcUpdate, hsr, hsr'])
+        , coord_dst_eq := (fun _ => by simp [reqRespSrcUpdate, h_deq, hinv.coord_dst_eq h_c])
+        , coord_busy_quiet := (fun _ hor => by
+            have hdf : s₁.drst.dstSrstN hst = false := by
+              rcases hor with h | h
+              · rw [hsr'] at h; cases h
+              · exact h_deq ▸ h
+            have hq1 := hinv.coord_busy_quiet h_c (Or.inr hdf)
+            have hsb : s₁.drst.srcRstBusy hst = true := by
+              cases hb : s₁.drst.srcRstBusy hst with
+              | true => rfl
+              | false => have := (src_not_busy_implies_both_released hst s₁.drst hinv.drst_inv hb).2; rw [hdf] at this; cases this
+            exact rrQuiet_src_quiet hst hq1 _ (by simp [hsb]) h_ack) }
+    | false =>
+      have hq1 := hinv.coord_busy_quiet h_c (Or.inl hsn)
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact
+        { rr_inv := rrQuiet_inv hst hq1 (drst'.srcSrstN hst) s₁.rr.dstRstN
+        , drst_inv := hdr_inv'
+        , coord_src_eq := (fun _ => rfl)
+        , coord_dst_eq := (fun _ => by simp [h_deq, hinv.coord_dst_eq h_c])
+        , coord_busy_quiet := (fun _ _ => hq1) }
+  | dstTick drst' inp qReq0 h_c h_dr h_req =>
+    have hdr_inv' := dual_reset_inv_preserved hst s₁.drst drst' .dstTick hinv.drst_inv h_dr
+    have h_seq : drst'.srcSrstN hst = s₁.drst.srcSrstN hst := by cases h_dr; rfl
+    cases hdn : s₁.drst.dstSrstN hst with
+    | true =>
+      have hdr : s₁.rr.dstRstN = true := (hinv.coord_dst_eq h_c).trans hdn
+      have hdr' := drst_dst_tick_mono_rr hst hinv.drst_inv h_dr hdn
+      simp only [↓reduceIte]
+      have hm := req_resp_inv_preserved hst s₁.rr _ (.dstTick inp)
+        hinv.rr_inv (ReqRespStep.dstTick s₁.rr inp qReq0 hdr h_req)
+      exact
+        { rr_inv := hm
+        , drst_inv := hdr_inv'
+        , coord_src_eq := (fun _ => by simp [reqRespDstUpdate, h_seq, hinv.coord_src_eq h_c])
+        , coord_dst_eq := (fun _ => by simp [reqRespDstUpdate, hdr, hdr'])
+        , coord_busy_quiet := (fun _ hor => by
+            have hsf : s₁.drst.srcSrstN hst = false := by
+              rcases hor with h | h
+              · exact h_seq ▸ h
+              · rw [hdr'] at h; cases h
+            exact rrQuiet_dst_quiet hst (hinv.coord_busy_quiet h_c (Or.inl hsf)) inp h_req) }
+    | false =>
+      have hq1 := hinv.coord_busy_quiet h_c (Or.inr hdn)
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact
+        { rr_inv := rrQuiet_inv hst hq1 s₁.rr.srcRstN (drst'.dstSrstN hst)
+        , drst_inv := hdr_inv'
+        , coord_src_eq := (fun _ => by simp [h_seq, hinv.coord_src_eq h_c])
+        , coord_dst_eq := (fun _ => rfl)
+        , coord_busy_quiet := (fun _ _ => hq1) }
+  | bothTick drst' sinp dinp qReq0 qAck0 h_c h_dr h_req h_ack =>
+    have hdr_inv' := dual_reset_inv_preserved hst s₁.drst drst' .bothTick hinv.drst_inv h_dr
+    have hmono := drst_both_tick_mono_rr hst hinv.drst_inv h_dr
+    cases hbd : (s₁.drst.srcSrstN hst && s₁.drst.dstSrstN hst) with
+    | true =>
+      have hsn : s₁.drst.srcSrstN hst = true := by cases h : s₁.drst.srcSrstN hst <;> simp_all
+      have hdn : s₁.drst.dstSrstN hst = true := by cases h : s₁.drst.dstSrstN hst <;> simp_all
+      have hsr : s₁.rr.srcRstN = true := (hinv.coord_src_eq h_c).trans hsn
+      have hdr : s₁.rr.dstRstN = true := (hinv.coord_dst_eq h_c).trans hdn
+      have hsr' := hmono.1 hsn
+      have hdr' := hmono.2 hdn
+      simp only [↓reduceIte]
+      have hm := req_resp_inv_preserved hst s₁.rr _
+        (.bothTick { sinp with reqValid := sinp.reqValid && !(s₁.drst.srcRstBusy hst) } dinp)
+        hinv.rr_inv (ReqRespStep.bothTick s₁.rr _ dinp qReq0 qAck0 hsr hdr h_req h_ack)
+      exact
+        { rr_inv := hm
+        , drst_inv := hdr_inv'
+        , coord_src_eq := (fun _ => by simp [reqRespBothUpdate, reqRespDstUpdate, hsr, hsr'])
+        , coord_dst_eq := (fun _ => by simp [reqRespBothUpdate, reqRespDstUpdate, hdr, hdr'])
+        , coord_busy_quiet := (fun _ hor => by rcases hor with h | h <;> first | (rw [hsr'] at h; cases h) | (rw [hdr'] at h; cases h)) }
+    | false =>
+      have hor : s₁.drst.srcSrstN hst = false ∨ s₁.drst.dstSrstN hst = false := by
+        cases hs : s₁.drst.srcSrstN hst <;> cases hd : s₁.drst.dstSrstN hst <;> simp_all
+      have hq1 := hinv.coord_busy_quiet h_c hor
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact
+        { rr_inv := rrQuiet_inv hst hq1 (drst'.srcSrstN hst) (drst'.dstSrstN hst)
+        , drst_inv := hdr_inv'
+        , coord_src_eq := (fun _ => rfl)
+        , coord_dst_eq := (fun _ => rfl)
+        , coord_busy_quiet := (fun _ _ => hq1) }
+  | assertSrcRst drst' initReq initResp _ h_dr =>
+    have hdr_inv' := dual_reset_inv_preserved hst s₁.drst drst' .assertSrc hinv.drst_inv h_dr
+    cases h_dr
+    exact
+      { rr_inv := req_resp_inv_init reqW respW stages timeoutMax hst initReq initResp false false
+      , drst_inv := hdr_inv'
+      , coord_src_eq := (fun _ => rfl)
+      , coord_dst_eq := (fun _ => rfl)
+      , coord_busy_quiet := (fun _ _ => rrQuiet_init reqW respW stages timeoutMax initReq initResp false false) }
+  | assertDstRst drst' initReq initResp _ h_dr =>
+    have hdr_inv' := dual_reset_inv_preserved hst s₁.drst drst' .assertDst hinv.drst_inv h_dr
+    cases h_dr
+    exact
+      { rr_inv := req_resp_inv_init reqW respW stages timeoutMax hst initReq initResp false false
+      , drst_inv := hdr_inv'
+      , coord_src_eq := (fun _ => rfl)
+      , coord_dst_eq := (fun _ => rfl)
+      , coord_busy_quiet := (fun _ _ => rrQuiet_init reqW respW stages timeoutMax initReq initResp false false) }
+  | deassertSrcRst drst' h_c h_dr =>
+    have hdr_inv' := dual_reset_inv_preserved hst s₁.drst drst' .deassertSrc hinv.drst_inv h_dr
+    cases h_dr
+    cases hd : s₁.drst.dstArstN with
+    | false =>
+      simp only [deassertResetOnly, Bool.false_eq_true, ↓reduceIte, DualResetState.combArstN, forceAsyncReset, Bool.and_false]
+      exact
+        { rr_inv := req_resp_inv_init reqW respW stages timeoutMax hst (0#reqW) (0#respW) false false
+        , drst_inv := by simpa [deassertResetOnly, hd, forceAsyncReset] using hdr_inv'
+        , coord_src_eq := (fun _ => rfl)
+        , coord_dst_eq := (fun _ => rfl)
+        , coord_busy_quiet := (fun _ _ => rrQuiet_init reqW respW stages timeoutMax (0#reqW) (0#respW) false false) }
+    | true =>
+      simp only [deassertResetOnly, hd, ↓reduceIte, DualResetState.combArstN, Bool.and_self] at hdr_inv' ⊢
+      exact
+        { rr_inv := hinv.rr_inv
+        , drst_inv := hdr_inv'
+        , coord_src_eq := (fun hc => by
+            cases ha : s₁.drst.srcRst.arstN <;>
+              simpa [DualResetState.srcSrstN, ResetSyncState.srstN] using hinv.coord_src_eq hc)
+        , coord_dst_eq := (fun hc => by
+            cases ha : s₁.drst.dstRst.arstN <;>
+              simpa [DualResetState.dstSrstN, ResetSyncState.srstN] using hinv.coord_dst_eq hc)
+        , coord_busy_quiet := (fun hc hor => by
+            apply hinv.coord_busy_quiet hc
+            cases ha1 : s₁.drst.srcRst.arstN <;> cases ha2 : s₁.drst.dstRst.arstN <;>
+              simp_all [DualResetState.srcSrstN, DualResetState.dstSrstN, ResetSyncState.srstN]) }
+  | deassertDstRst drst' h_c h_dr =>
+    have hdr_inv' := dual_reset_inv_preserved hst s₁.drst drst' .deassertDst hinv.drst_inv h_dr
+    cases h_dr
+    cases hs : s₁.drst.srcArstN with
+    | false =>
+      simp only [deassertResetOnly, Bool.false_eq_true, ↓reduceIte, DualResetState.combArstN, forceAsyncReset, Bool.false_and]
+      exact
+        { rr_inv := req_resp_inv_init reqW respW stages timeoutMax hst (0#reqW) (0#respW) false false
+        , drst_inv := by simpa [deassertResetOnly, hs, forceAsyncReset] using hdr_inv'
+        , coord_src_eq := (fun _ => rfl)
+        , coord_dst_eq := (fun _ => rfl)
+        , coord_busy_quiet := (fun _ _ => rrQuiet_init reqW respW stages timeoutMax (0#reqW) (0#respW) false false) }
+    | true =>
+      simp only [deassertResetOnly, hs, Bool.and_self, ↓reduceIte, DualResetState.combArstN] at hdr_inv' ⊢
+      exact
+        { rr_inv := hinv.rr_inv
+        , drst_inv := hdr_inv'
+        , coord_src_eq := (fun hc => by
+            cases ha : s₁.drst.srcRst.arstN <;>
+              simpa [DualResetState.srcSrstN, ResetSyncState.srstN] using hinv.coord_src_eq hc)
+        , coord_dst_eq := (fun hc => by
+            cases ha : s₁.drst.dstRst.arstN <;>
+              simpa [DualResetState.dstSrstN, ResetSyncState.srstN] using hinv.coord_dst_eq hc)
+        , coord_busy_quiet := (fun hc hor => by
+            apply hinv.coord_busy_quiet hc
+            cases ha1 : s₁.drst.srcRst.arstN <;> cases ha2 : s₁.drst.dstRst.arstN <;>
+              simp_all [DualResetState.srcSrstN, DualResetState.dstSrstN, ResetSyncState.srstN]) }
+  | rstDirect initReq initResp =>
+    exact
+      { rr_inv := req_resp_inv_init reqW respW stages timeoutMax hst initReq initResp true true
+      , drst_inv := dual_reset_inv_init stages hst
+      , coord_src_eq := (fun h => by cases h)
+      , coord_dst_eq := (fun h => by cases h)
+      , coord_busy_quiet := (fun h _ => by cases h) }
+
+/-- Unilateral Coordinated Reset Safety Theorem (`COORD_RST = 1`):
+    Asserting EITHER `.assertSrcRst` OR `.assertDstRst` immediately forces BOTH `srcRstN = false`,
+    `dstRstN = false`, `srcRstBusy = true`, `dstRstBusy = true`, `srcReqReady = false`,
+    `dstReqValid = false`, `srcRespValid = false`, and `srcReqCnt = 0`, preserving `ReqRespCoordInv`. -/
+theorem req_resp_coord_reset_safe {reqW respW stages timeoutMax : Nat} (hst : stages ≥ 2)
+    (s₁ s₂ : ReqRespCoordState reqW respW stages timeoutMax)
+    (initReq : BitVec reqW) (initResp : BitVec respW)
+    (hinv : ReqRespCoordInv hst s₁)
+    (hstep : ReqRespCoordStep hst s₁ (.assertSrcRst initReq initResp) s₂ ∨
+             ReqRespCoordStep hst s₁ (.assertDstRst initReq initResp) s₂) :
+    ReqRespCoordInv hst s₂ ∧
+    s₂.rr.srcRstN = false ∧ s₂.rr.dstRstN = false ∧
+    s₂.srcRstBusy hst = true ∧ s₂.dstRstBusy hst = true ∧
+    s₂.srcReqReady hst = false ∧ s₂.dstReqValid = false ∧
+    s₂.srcRespValid = false ∧ s₂.rr.srcReqCnt = 0 := by
+  rcases hstep with ha | hb
+  · have hinv2 := req_resp_coord_inv_preserved hst s₁ s₂ _ hinv ha
+    cases ha with
+    | assertSrcRst _ _ _ _ h_dr =>
+      cases h_dr
+      exact ⟨hinv2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · have hinv2 := req_resp_coord_inv_preserved hst s₁ s₂ _ hinv hb
+    cases hb with
+    | assertDstRst _ _ _ _ h_dr =>
+      cases h_dr
+      exact ⟨hinv2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end CDCForge

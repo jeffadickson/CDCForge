@@ -116,6 +116,36 @@ inductive BramFifoStep {dw aw stages : Nat} (hst : stages ≥ 2) :
   | rstBoth (s : BramFifoState dw aw stages) (initMem : Nat → BitVec dw) :
       BramFifoStep hst s (.asyncResetSrc, false, 0#dw, false)
         (BramFifoState.init dw aw stages initMem true true)
+  | coordinatedReset (s : BramFifoState dw aw stages) (wRst' rRst' : Bool)
+      (h_coord : wRst' = false ∨ rRst' = false → wRst' = false ∧ rRst' = false) :
+      BramFifoStep hst s (.asyncResetSrc, false, 0#dw, false)
+        { fifo :=
+            { s.fifo with
+              wRstN := wRst'
+              rRstN := rRst'
+              wBin := if wRst' then s.fifo.wBin else 0
+              rBin := if rRst' then s.fifo.rBin else 0
+              wFull := if wRst' then s.fifo.wFull else true
+              rEmpty := if rRst' then s.fifo.rEmpty else true
+              w2rWire := if wRst' then s.fifo.w2rWire else CdcWire.init (binToGray (0#(aw + 1)))
+              r2wWire := if rRst' then s.fifo.r2wWire else CdcWire.init (binToGray (0#(aw + 1)))
+              w2rSync := if rRst' then s.fifo.w2rSync else (fun _ => binToGray (0#(aw + 1)))
+              r2wSync := if wRst' then s.fifo.r2wSync else (fun _ => binToGray (0#(aw + 1)))
+              w2rCnt := if rRst' then s.fifo.w2rCnt else (fun _ => 0)
+              r2wCnt := if wRst' then s.fifo.r2wCnt else (fun _ => 0)
+              wLog := if wRst' then s.fifo.wLog else []
+              rLog := if rRst' then s.fifo.rLog else [] }
+        , outValid := if rRst' then s.outValid else false
+        , bramQ := if rRst' then s.bramQ else 0#dw
+        , rLogOut := if rRst' then s.rLogOut else [] }
+  | asyncReleaseSrc (s : BramFifoState dw aw stages)
+      (h_quiet : s.fifo.wBin = 0 ∧ s.fifo.rBin = 0) :
+      BramFifoStep hst s (.asyncResetSrc, true, 0#dw, false)
+        { s with fifo := { s.fifo with wRstN := true } }
+  | asyncReleaseDst (s : BramFifoState dw aw stages)
+      (h_quiet : s.fifo.wBin = 0 ∧ s.fifo.rBin = 0) :
+      BramFifoStep hst s (.asyncResetDst, false, 0#dw, true)
+        { s with fifo := { s.fifo with rRstN := true } }
 
 structure BramFifoInv {dw aw stages : Nat} (haw : 1 ≤ aw) (hst : stages ≥ 2)
     (s : BramFifoState dw aw stages) : Prop where
@@ -173,6 +203,26 @@ theorem bram_fifo_inv_preserved {dw aw stages : Nat} (haw : 1 ≤ aw) (hst : sta
             s₁.fifo.rEmpty s₁.fifo.rdata s₁.bramQ hinv.pipe_eq }
   | rstBoth initMem =>
     exact bram_fifo_inv_init dw aw stages haw hst initMem true true
+  | coordinatedReset wRst' rRst' h_coord =>
+    refine
+      { fifo_inv := by
+          dsimp only
+          exact @async_fifo_inv_preserved dw aw stages haw hst s₁.fifo _ (.asyncResetSrc, false, 0#dw, false)
+            hinv.fifo_inv (@AsyncFifoStep.coordinatedReset dw aw stages hst s₁.fifo wRst' rRst' h_coord)
+      , pipe_eq := by
+          cases rRst' with
+          | false => simp
+          | true => simpa using hinv.pipe_eq }
+  | asyncReleaseSrc hq =>
+    exact
+      { fifo_inv := @async_fifo_inv_preserved dw aw stages haw hst s₁.fifo _ _ hinv.fifo_inv
+          (@AsyncFifoStep.asyncReleaseSrc dw aw stages hst s₁.fifo hq)
+      , pipe_eq := hinv.pipe_eq }
+  | asyncReleaseDst hq =>
+    exact
+      { fifo_inv := @async_fifo_inv_preserved dw aw stages haw hst s₁.fifo _ _ hinv.fifo_inv
+          (@AsyncFifoStep.asyncReleaseDst dw aw stages hst s₁.fifo hq)
+      , pipe_eq := hinv.pipe_eq }
 
 private theorem bitvec_sub_toNat_bram {w a b : Nat} (hle : b ≤ a) (hlt : a - b < 2 ^ w) :
     (BitVec.ofNat w a - BitVec.ofNat w b).toNat = a - b := by
@@ -270,5 +320,71 @@ theorem bram_fifo_queue_refinement {dw aw stages : Nat}
   · unfold BramFifoState.rempty at hne
     have hov : s.outValid = true := by cases h : s.outValid <;> simp_all
     simp [BramFifoState.inFlight, BramFifoState.rdata, hov]
+
+/-- No-Overflow Theorem: when `wfull = true`, `wTick` keeps `wBin` and `fifoContents` unchanged. -/
+theorem bram_fifo_no_overflow {dw aw stages : Nat} (_haw : 1 ≤ aw) (hst : stages ≥ 2)
+    (s₁ s₂ : BramFifoState dw aw stages) (winc : Bool) (wdata : BitVec dw)
+    (hstep : BramFifoStep hst s₁ (.srcTick, winc, wdata, false) s₂)
+    (hf : s₁.wfull = true) :
+    s₂.fifo.wBin = s₁.fifo.wBin ∧ s₂.fifo.wLog = s₁.fifo.wLog := by
+  cases hstep with
+  | wTick =>
+    simp only [BramFifoState.wfull] at hf
+    simp [bramWriteUpdate, fifoWriteUpdate, hf]
+
+/-- No-Underflow Theorem: when `rempty = true` and underlying BRAM is empty, `rTick`
+    cannot advance `rBin` or `rLogOut` (`outValid` stays `false`). -/
+theorem bram_fifo_no_underflow {dw aw stages : Nat} (_haw : 1 ≤ aw) (hst : stages ≥ 2)
+    (s₁ s₂ : BramFifoState dw aw stages) (rinc : Bool)
+    (hstep : BramFifoStep hst s₁ (.dstTick, false, 0#dw, rinc) s₂)
+    (he_out : s₁.rempty = true) (he_bram : s₁.fifo.rEmpty = true) :
+    s₂.fifo.rBin = s₁.fifo.rBin ∧ s₂.rLogOut = s₁.rLogOut ∧ s₂.outValid = false := by
+  have hov : s₁.outValid = false := by cases h : s₁.outValid <;> simp_all [BramFifoState.rempty]
+  cases hstep with
+  | rTick =>
+    simp [bramReadUpdate, fifoReadUpdate, he_bram, hov]
+
+/-- Almost-Full & Almost-Empty Soundness Theorems:
+    - If true BRAM occupancy ≥ `afullThresh` (with `< 2^(aw+1)` capacity), `walmostFull = true`.
+    - If `inFlight.length > aemptyThresh` when synchronized and bounded, `ralmostEmpty` matches
+      the conservative `rlevel` threshold check cleanly. -/
+theorem bram_fifo_walmost_full_sound {dw aw stages : Nat}
+    (haw : 1 ≤ aw) (hst : stages ≥ 2) (afullThresh : Nat)
+    (s : BramFifoState dw aw stages) (hinv : BramFifoInv haw hst s)
+    (hocc : afullThresh ≤ s.fifo.fifoContents.length) :
+    s.walmostFull hst afullThresh = true := by
+  have hup := bram_fifo_wlevel_conservative_upper_bound haw hst s hinv
+  unfold BramFifoState.walmostFull
+  have hdec : decide (afullThresh ≤ (s.wlevel hst).toNat) = true := decide_eq_true (by omega)
+  simp [hdec]
+
+theorem bram_fifo_ralmost_empty_sound {dw aw stages : Nat}
+    (haw : 1 ≤ aw) (hst : stages ≥ 2) (aemptyThresh : Nat)
+    (s : BramFifoState dw aw stages) (hinv : BramFifoInv haw hst s)
+    (hne : s.rempty = false) (hrl : aemptyThresh < (s.rlevel hst).toNat) :
+    s.ralmostEmpty hst aemptyThresh = false ∧ aemptyThresh < s.inFlight.length := by
+  have hlo := bram_fifo_rlevel_conservative_lower_bound haw hst s hinv
+  unfold BramFifoState.ralmostEmpty
+  have hdec : decide ((s.rlevel hst).toNat ≤ aemptyThresh) = false := decide_eq_false (by omega)
+  exact ⟨by simp [hne, hdec], by omega⟩
+
+/-- Coordinated Reset & Asymmetric Release Safety Theorem (`COORD_RST = 1`):
+    unilateral reset assertion resets both write & read sides (including `outValid = false`),
+    and asymmetric write-first / read-first release preserves `BramFifoInv`. -/
+theorem bram_fifo_asymmetric_reset_release_safe {dw aw stages : Nat}
+    (haw : 1 ≤ aw) (hst : stages ≥ 2)
+    (s₀ s₁ s₂ : BramFifoState dw aw stages) (hinv : BramFifoInv haw hst s₀)
+    (h_rst : BramFifoStep hst s₀ (.asyncResetSrc, false, 0#dw, false) s₁)
+    (h_rrst : s₁.fifo.rRstN = false)
+    (h_s0 : s₁.fifo.wBin = 0 ∧ s₁.fifo.rBin = 0)
+    (h_rel_w : BramFifoStep hst s₁ (.asyncResetSrc, true, 0#dw, false) s₂) :
+    BramFifoInv haw hst s₁ ∧ BramFifoInv haw hst s₂ ∧ s₁.outValid = false := by
+  have hi1 := bram_fifo_inv_preserved haw hst s₀ s₁ _ hinv h_rst
+  have hi2 := bram_fifo_inv_preserved haw hst s₁ s₂ _ hi1 h_rel_w
+  cases h_rst with
+  | rstBoth => exact ⟨hi1, hi2, rfl⟩
+  | coordinatedReset _ rRst' _ =>
+    have hr : rRst' = false := h_rrst
+    exact ⟨hi1, hi2, by simp [hr]⟩
 
 end CDCForge

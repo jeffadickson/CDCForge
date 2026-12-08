@@ -16,7 +16,8 @@ module cdcforge_axil_cdc #(
     parameter int    STAGES    = 2,
     parameter string VENDOR    = "GENERIC",
     parameter bit    COORD_RST = 1'b0,
-    parameter int    TIMEOUT_W = 0
+    parameter int    TIMEOUT_W = 0,
+    parameter int    STRB_W    = (DATA_W / 8 > 0) ? (DATA_W / 8) : 1
 ) (
     // Slave side (CPU / Upstream domain)
     input  logic                  s_axil_aclk,
@@ -25,7 +26,7 @@ module cdcforge_axil_cdc #(
     input  logic                  s_axil_awvalid,
     output logic                  s_axil_awready,
     input  logic [DATA_W-1:0]     s_axil_wdata,
-    input  logic [(DATA_W/8)-1:0] s_axil_wstrb,
+    input  logic [STRB_W-1:0]     s_axil_wstrb,
     input  logic                  s_axil_wvalid,
     output logic                  s_axil_wready,
     output logic [1:0]            s_axil_bresp,
@@ -47,7 +48,7 @@ module cdcforge_axil_cdc #(
     output logic                  m_axil_awvalid,
     input  logic                  m_axil_awready,
     output logic [DATA_W-1:0]     m_axil_wdata,
-    output logic [(DATA_W/8)-1:0] m_axil_wstrb,
+    output logic [STRB_W-1:0]     m_axil_wstrb,
     output logic                  m_axil_wvalid,
     input  logic                  m_axil_wready,
     input  logic [1:0]            m_axil_bresp,
@@ -61,11 +62,15 @@ module cdcforge_axil_cdc #(
     input  logic                  m_axil_rvalid,
     output logic                  m_axil_rready
 );
-    localparam int STRB_W = (DATA_W / 8 > 0) ? (DATA_W / 8) : 1;
     // Request payload: {is_write, addr, wdata, wstrb}
     localparam int REQ_W  = 1 + ADDR_W + DATA_W + STRB_W;
     // Response payload: {rdata, resp}
     localparam int RESP_W = DATA_W + 2;
+
+    logic              int_s_rst_n;
+    logic              int_m_rst_n;
+    logic              s_rst_busy_i;
+    logic              m_rst_busy_i;
 
     logic              br_src_req_valid;
     logic              br_src_req_ready;
@@ -81,36 +86,85 @@ module cdcforge_axil_cdc #(
     logic              br_dst_resp_ready;
     logic [RESP_W-1:0] br_dst_resp_data;
 
+    generate
+        if (COORD_RST) begin : gen_coord_rst
+            cdcforge_dual_reset_sync #(
+                .STAGES (STAGES),
+                .VENDOR (VENDOR)
+            ) u_coord_rst (
+                .src_clk      (s_axil_aclk),
+                .src_arst_n   (s_axil_aresetn),
+                .src_srst_n   (int_s_rst_n),
+                .src_rst_busy (s_rst_busy_i),
+                .dst_clk      (m_axil_aclk),
+                .dst_arst_n   (m_axil_aresetn),
+                .dst_srst_n   (int_m_rst_n),
+                .dst_rst_busy (m_rst_busy_i)
+            );
+        end else begin : gen_direct_rst
+            assign int_s_rst_n  = s_axil_aresetn;
+            assign int_m_rst_n  = m_axil_aresetn;
+            assign s_rst_busy_i = 1'b0;
+            assign m_rst_busy_i = 1'b0;
+        end
+    endgenerate
+
     // -------------------------------------------------------------------------
-    // Source-domain AXI4-Lite Slave FSM
+    // Source-domain AXI4-Lite Slave FSM (decoupled AW / W / AR buffers)
     // -------------------------------------------------------------------------
     typedef enum logic [1:0] {
         S_IDLE      = 2'b00,
         S_WAIT_WR   = 2'b01,
-        S_WAIT_RD   = 2'b10
+        S_WAIT_RD   = 2'b10,
+        S_DRAIN_TO  = 2'b11
     } src_state_e;
     src_state_e s_state;
 
-    logic start_wr;
-    logic start_rd;
+    logic              aw_held;
+    logic [ADDR_W-1:0] aw_addr_reg;
+    logic              w_held;
+    logic [DATA_W-1:0] w_data_reg;
+    logic [STRB_W-1:0] w_strb_reg;
+    logic              rd_held;
+    logic [ADDR_W-1:0] ar_addr_reg;
+    logic              last_was_wr;
 
-    assign start_wr = (s_state == S_IDLE) && br_src_req_ready && s_axil_awvalid && s_axil_wvalid;
-    assign start_rd = (s_state == S_IDLE) && br_src_req_ready && !start_wr && s_axil_arvalid;
+    logic can_launch;
+    logic launch_wr;
+    logic launch_rd;
 
-    assign s_axil_awready = start_wr;
-    assign s_axil_wready  = start_wr;
-    assign s_axil_arready = start_rd;
+    // Decoupled registered READY signals (no combinational VALID -> READY paths;
+    // AW and W may arrive in either order on any clock cycle).
+    assign s_axil_awready = int_s_rst_n && !(COORD_RST && s_rst_busy_i) && !aw_held;
+    assign s_axil_wready  = int_s_rst_n && !(COORD_RST && s_rst_busy_i) && !w_held;
+    assign s_axil_arready = int_s_rst_n && !(COORD_RST && s_rst_busy_i) && !rd_held;
 
-    assign br_src_req_valid = start_wr || start_rd;
-    assign br_src_req_data  = start_wr ?
-        {1'b1, s_axil_awaddr, s_axil_wdata, s_axil_wstrb} :
-        {1'b0, s_axil_araddr, {DATA_W{1'b0}}, {STRB_W{1'b0}}};
+    assign can_launch = (s_state == S_IDLE) && br_src_req_ready && !s_axil_bvalid && !s_axil_rvalid &&
+                        !(COORD_RST && s_rst_busy_i);
+    // Round-robin fairness between pending complete writes (AW+W) and pending reads (AR)
+    assign launch_wr  = can_launch && aw_held && w_held && (!rd_held || !last_was_wr);
+    assign launch_rd  = can_launch && rd_held && (!(aw_held && w_held) || last_was_wr);
 
-    assign br_src_resp_ready = !s_axil_bvalid && !s_axil_rvalid;
+    assign br_src_req_valid = launch_wr || launch_rd;
+    assign br_src_req_data  = launch_wr ?
+        {1'b1, aw_addr_reg, w_data_reg, w_strb_reg} :
+        {1'b0, ar_addr_reg, {DATA_W{1'b0}}, {STRB_W{1'b0}}};
+
+    assign br_src_resp_ready = (s_state == S_DRAIN_TO) ||
+                               (((s_state == S_WAIT_WR) || (s_state == S_WAIT_RD)) &&
+                                !s_axil_bvalid && !s_axil_rvalid);
 
 `ifdef FORMAL
     initial begin
         s_state       = S_IDLE;
+        aw_held       = 1'b0;
+        aw_addr_reg   = '0;
+        w_held        = 1'b0;
+        w_data_reg    = '0;
+        w_strb_reg    = '0;
+        rd_held       = 1'b0;
+        ar_addr_reg   = '0;
+        last_was_wr   = 1'b0;
         s_axil_bvalid = 1'b0;
         s_axil_bresp  = 2'b00;
         s_axil_rvalid = 1'b0;
@@ -119,28 +173,80 @@ module cdcforge_axil_cdc #(
     end
 `endif
 
-    always_ff @(posedge s_axil_aclk or negedge s_axil_aresetn) begin
-        if (!s_axil_aresetn) begin
+    always_ff @(posedge s_axil_aclk or negedge int_s_rst_n) begin
+        if (!int_s_rst_n) begin
             s_state       <= S_IDLE;
+            aw_held       <= 1'b0;
+            aw_addr_reg   <= '0;
+            w_held        <= 1'b0;
+            w_data_reg    <= '0;
+            w_strb_reg    <= '0;
+            rd_held       <= 1'b0;
+            ar_addr_reg   <= '0;
+            last_was_wr   <= 1'b0;
+            s_axil_bvalid <= 1'b0;
+            s_axil_bresp  <= 2'b00;
+            s_axil_rvalid <= 1'b0;
+            s_axil_rdata  <= '0;
+            s_axil_rresp  <= 2'b00;
+        end else if (COORD_RST && s_rst_busy_i) begin
+            s_state       <= S_IDLE;
+            aw_held       <= 1'b0;
+            aw_addr_reg   <= '0;
+            w_held        <= 1'b0;
+            w_data_reg    <= '0;
+            w_strb_reg    <= '0;
+            rd_held       <= 1'b0;
+            ar_addr_reg   <= '0;
+            last_was_wr   <= 1'b0;
             s_axil_bvalid <= 1'b0;
             s_axil_bresp  <= 2'b00;
             s_axil_rvalid <= 1'b0;
             s_axil_rdata  <= '0;
             s_axil_rresp  <= 2'b00;
         end else begin
+            if (launch_wr)      last_was_wr <= 1'b1;
+            else if (launch_rd) last_was_wr <= 1'b0;
+            if (s_axil_awvalid && s_axil_awready) begin
+                aw_held     <= 1'b1;
+                aw_addr_reg <= s_axil_awaddr;
+            end else if (launch_wr) begin
+                aw_held <= 1'b0;
+            end
+
+            if (s_axil_wvalid && s_axil_wready) begin
+                w_held     <= 1'b1;
+                w_data_reg <= s_axil_wdata;
+                w_strb_reg <= s_axil_wstrb;
+            end else if (launch_wr) begin
+                w_held <= 1'b0;
+            end
+
+            if (s_axil_arvalid && s_axil_arready) begin
+                rd_held     <= 1'b1;
+                ar_addr_reg <= s_axil_araddr;
+            end else if (launch_rd) begin
+                rd_held <= 1'b0;
+            end
+
             if (s_axil_bvalid && s_axil_bready) s_axil_bvalid <= 1'b0;
             if (s_axil_rvalid && s_axil_rready) s_axil_rvalid <= 1'b0;
 
             unique case (s_state)
                 S_IDLE: begin
-                    if (start_wr)      s_state <= S_WAIT_WR;
-                    else if (start_rd) s_state <= S_WAIT_RD;
+                    if (launch_wr)      s_state <= S_WAIT_WR;
+                    else if (launch_rd) s_state <= S_WAIT_RD;
                 end
                 S_WAIT_WR: begin
                     if (br_src_resp_valid && br_src_resp_ready) begin
                         s_axil_bvalid <= 1'b1;
                         s_axil_bresp  <= br_src_resp_data[1:0];
                         s_state       <= S_IDLE;
+                    end else if (s_axil_timeout && !s_axil_bvalid && !s_axil_rvalid) begin
+                        // Emit SLVERR and transition to S_DRAIN_TO so upstream CPU never hangs.
+                        s_axil_bvalid <= 1'b1;
+                        s_axil_bresp  <= 2'b10;
+                        s_state       <= S_DRAIN_TO;
                     end
                 end
                 S_WAIT_RD: begin
@@ -149,6 +255,17 @@ module cdcforge_axil_cdc #(
                         s_axil_rdata  <= br_src_resp_data[2 +: DATA_W];
                         s_axil_rresp  <= br_src_resp_data[1:0];
                         s_state       <= S_IDLE;
+                    end else if (s_axil_timeout && !s_axil_bvalid && !s_axil_rvalid) begin
+                        s_axil_rvalid <= 1'b1;
+                        s_axil_rdata  <= '0;
+                        s_axil_rresp  <= 2'b10;
+                        s_state       <= S_DRAIN_TO;
+                    end
+                end
+                S_DRAIN_TO: begin
+                    // Discard any late destination response for the timed-out transaction.
+                    if (br_src_resp_valid && br_src_resp_ready) begin
+                        s_state <= S_IDLE;
                     end
                 end
                 default: s_state <= S_IDLE;
@@ -158,17 +275,18 @@ module cdcforge_axil_cdc #(
 
     // -------------------------------------------------------------------------
     // Underlying Formally Verified Bidirectional CDC Request/Response Bridge
+    // (COORD_RST handled once at top level so slave, master, & bridge reset atomically.)
     // -------------------------------------------------------------------------
     cdcforge_req_resp #(
         .REQ_W     (REQ_W),
         .RESP_W    (RESP_W),
         .STAGES    (STAGES),
         .VENDOR    (VENDOR),
-        .COORD_RST (COORD_RST),
+        .COORD_RST (1'b0),
         .TIMEOUT_W (TIMEOUT_W)
     ) u_req_resp (
         .src_clk        (s_axil_aclk),
-        .src_rst_n      (s_axil_aresetn),
+        .src_rst_n      (int_s_rst_n),
         .src_req_valid  (br_src_req_valid),
         .src_req_ready  (br_src_req_ready),
         .src_req_data   (br_src_req_data),
@@ -178,7 +296,7 @@ module cdcforge_axil_cdc #(
         .src_timeout    (s_axil_timeout),
 
         .dst_clk        (m_axil_aclk),
-        .dst_rst_n      (m_axil_aresetn),
+        .dst_rst_n      (int_m_rst_n),
         .dst_req_valid  (br_dst_req_valid),
         .dst_req_ready  (br_dst_req_ready),
         .dst_req_data   (br_dst_req_data),
@@ -204,7 +322,7 @@ module cdcforge_axil_cdc #(
     logic [STRB_W-1:0]  req_wstrb;
 
     assign {req_is_write, req_addr, req_wdata, req_wstrb} = br_dst_req_data;
-    assign br_dst_req_ready = (m_state == M_IDLE) && m_axil_aresetn;
+    assign br_dst_req_ready = (m_state == M_IDLE) && int_m_rst_n && !(COORD_RST && m_rst_busy_i);
 
     assign m_axil_awaddr = req_addr;
     assign m_axil_wdata  = req_wdata;
@@ -225,8 +343,15 @@ module cdcforge_axil_cdc #(
     end
 `endif
 
-    always_ff @(posedge m_axil_aclk or negedge m_axil_aresetn) begin
-        if (!m_axil_aresetn) begin
+    always_ff @(posedge m_axil_aclk or negedge int_m_rst_n) begin
+        if (!int_m_rst_n) begin
+            m_state           <= M_IDLE;
+            m_axil_awvalid    <= 1'b0;
+            m_axil_wvalid     <= 1'b0;
+            m_axil_arvalid    <= 1'b0;
+            br_dst_resp_valid <= 1'b0;
+            br_dst_resp_data  <= '0;
+        end else if (COORD_RST && m_rst_busy_i) begin
             m_state           <= M_IDLE;
             m_axil_awvalid    <= 1'b0;
             m_axil_wvalid     <= 1'b0;
